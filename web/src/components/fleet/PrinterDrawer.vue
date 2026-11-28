@@ -2,6 +2,7 @@
 // Printer details (the design's "Details"): camera and telemetry, deep hardware, calibration utilities and the
 // printer's own history. Live values come from the printers store; history reloads when this printer's events arrive.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 
 import CameraView from '@/components/live/CameraView.vue'
 import TelemetryReplay from '@/components/live/TelemetryReplay.vue'
@@ -20,6 +21,7 @@ import HardwarePanel from './HardwarePanel.vue'
 import MaintenancePanel from './MaintenancePanel.vue'
 
 const props = defineProps<{ printerId: string }>()
+const { t } = useI18n()
 const emit = defineEmits<{ close: [] }>()
 
 const printers = usePrinters()
@@ -111,8 +113,10 @@ function took(start: string, end: string | null): string {
         <CameraView :printer-id="printer.id" :available="printer.camera" :protocol="printer.protocol" :simulated="printer.simulated" :height="300" />
         <div class="facts">
           <div><span>Bed</span><b class="mono">{{ printer.bed_mm[0] }} × {{ printer.bed_mm[1] }}{{ printer.max_z_mm ? ` × ${printer.max_z_mm}` : '' }} mm</b></div>
-          <div v-if="printer.ams_slots" data-testid="printer-ams"><span>AMS</span><b>{{ (printer.ams_filaments ?? []).join(' · ') || printer.ams_slots }}</b></div>
-          <div v-else><span>Filament</span><b>{{ printer.material }} {{ printer.color }}</b></div>
+          <div v-if="printer.ams_slots" data-testid="printer-ams"><span>AMS</span><b>{{ (printer.ams_filaments ?? []).join(' · ') || printer.ams_slots }}</b>
+            <small class="src" data-testid="filament-source">{{ printer.filament_reported_at ? t('printerLink.fromPrinter') : t('printerLink.fromConfig') }}</small></div>
+          <div v-else data-testid="printer-filament"><span>Filament</span><b>{{ printer.material }} {{ printer.color }}</b>
+            <small class="src" data-testid="filament-source">{{ printer.filament_reported_at ? t('printerLink.fromPrinter') : t('printerLink.fromConfig') }}</small></div>
           <div><span>Prints (7 days)</span><b class="mono">{{ detail?.stats.prints_7d ?? '—' }}</b></div>
           <div><span>Success</span><b class="mono">{{ successRate }}</b></div>
           <div><span>Print time (7 days)</span><b class="mono">{{ detail ? `${detail.stats.print_hours_7d} h` : '—' }}</b></div>
@@ -239,6 +243,11 @@ function took(start: string, end: string | null): string {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--bg);
+}
+.facts .src {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
 }
 .facts span {
   font-size: 12px;

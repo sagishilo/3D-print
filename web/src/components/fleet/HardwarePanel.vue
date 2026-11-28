@@ -2,6 +2,7 @@
 // Deep hardware readings of one printer (PrinterState.hardware): temperatures, fans, motion, nozzle, connection,
 // health codes and the AMS. Vendors report different things; missing values show as "—".
 import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
 
 import StatusPill from '@/components/ui/StatusPill.vue'
 import { fanRows, humanize, wifiQuality } from '@/lib/fleet'
@@ -9,6 +10,7 @@ import { temp } from '@/lib/format'
 import type { AmsUnit, Printer } from '@/lib/types'
 
 const props = defineProps<{ printer: Printer }>()
+const { t } = useI18n()
 
 const s = computed(() => props.printer.state)
 const hw = computed(() => s.value?.hardware ?? null)
@@ -103,6 +105,21 @@ function amsMeta(unit: AmsUnit): string {
           </ul>
         </section>
       </div>
+
+      <section v-if="hw.external" class="card ams" data-testid="hw-external">
+        <h3>{{ t('printerLink.externalSpool') }}</h3>
+        <ul class="trays">
+          <li>
+            <span class="swatch" :style="{ background: hw.external.color ?? 'transparent' }" aria-hidden="true" />
+            <span class="slot">{{ t('printerLink.spool') }}</span>
+            <span class="material">{{ hw.external.material ?? 'empty' }}</span>
+            <div class="bar small" role="meter" :aria-valuenow="hw.external.remaining_pct ?? 0" aria-valuemin="0" aria-valuemax="100" :aria-label="t('printerLink.spoolLeft')">
+              <div :style="{ width: `${hw.external.remaining_pct ?? 0}%` }" :class="{ low: (hw.external.remaining_pct ?? 100) < 15 }" />
+            </div>
+            <span class="mono pct">{{ hw.external.remaining_pct != null ? `${hw.external.remaining_pct}%` : '?' }}</span>
+          </li>
+        </ul>
+      </section>
 
       <section v-for="unit in hw.ams" :key="unit.unit" class="card ams" data-testid="hw-ams">
         <h3>AMS {{ unit.unit + 1 }}<span class="muted">{{ amsMeta(unit) }}</span></h3>

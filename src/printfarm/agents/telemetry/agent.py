@@ -49,12 +49,14 @@ from printfarm.contracts.messages import (
     DismissSuspicion,
     FailureDetected,
     FailureSuspected,
+    FilamentSlot,
     PauseAll,
     PauseConfirmed,
     PausePrint,
     PauseUnconfirmed,
     PlateUploaded,
     PrinterConnectivity,
+    PrinterFilamentChanged,
     PrinterState,
     PrinterStatus,
     PrintFinished,
@@ -63,6 +65,7 @@ from printfarm.contracts.messages import (
     Severity,
     StartPrint,
 )
+from printfarm.filament import snapshot as filament_snapshot
 
 ACTIVE = {PrinterStatus.PRINTING, PrinterStatus.PAUSED}
 DONE = {PrinterStatus.FINISHED, PrinterStatus.FAILED}
@@ -113,6 +116,7 @@ class TelemetryAgent(Agent):
         self._pausing: set[str] = set()                 # printers with a pause check in flight
         self._starting: dict[tuple[str, str], asyncio.Task] = {}
         self._calibrating: dict[str, str] = {}          # printer -> calibration id in flight
+        self._filament: dict[str, tuple] = {}            # printer -> the last filament snapshot sent
         # open sessions before any printer reports (adapters start below)
         self.lost = LostPrintWatch()
         async with self.db.tx() as conn:
@@ -166,6 +170,9 @@ class TelemetryAgent(Agent):
                 "(restarted, cancelled at the printer, or ended while the farm was offline); check the bed",
                 bed_state_unknown=True)
 
+        # 2c. what is loaded, as the printer reports it (filament_from_printer): sent when it changes
+        await self._filament_changed(pid)
+
         # 3. live view, throttled
         now = time.monotonic()
         if prev is None or prev.status != s.status or now - self._last_pub.get(pid, 0) >= PUBLISH_EVERY_S:
@@ -176,6 +183,22 @@ class TelemetryAgent(Agent):
                 await self.bus.kv_put("printer_status", pid, env.to_bytes())
             except Exception as exc:  # noqa: BLE001 - live view is best effort; never block the hot path
                 self.log.debug("telemetry publish failed: %r", exc)
+
+    async def _filament_changed(self, pid: str) -> None:
+        cfg = self.cfgs.get(pid)
+        raw = getattr(self.adapters.get(pid), "raw", None)
+        if not cfg or not cfg.filament_from_printer or not isinstance(raw, dict):
+            return
+        snap = filament_snapshot(raw)
+        if snap is None or snap == self._filament.get(pid):
+            return
+        self._filament[pid] = snap
+        slots, ext = snap
+        self.log.info("printer %s reports filament: %s%s", pid, ", ".join(f"{m} {c}" for _, m, c in slots) or "-",
+                      f" · external {ext[1]} {ext[2]}" if ext else "")
+        await self.emit_now(PrinterFilamentChanged(
+            printer_id=pid, slots=[FilamentSlot(slot=s, material=m, color=c) for s, m, c in slots],
+            external=FilamentSlot(slot=ext[0], material=ext[1], color=ext[2]) if ext else None))
 
     async def _handle_finding(self, pid: str, s: PrinterState, f: Finding) -> None:
         action = "none"

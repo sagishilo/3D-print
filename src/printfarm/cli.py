@@ -149,6 +149,13 @@ async def cmd_approvals(args, settings: Settings) -> None:
         print("no pending approvals")
 
 
+async def cmd_probe(args, settings: Settings) -> None:
+    from printfarm.probe import run
+
+    if not await run(settings.fleet_config, args.printers, args.wait):
+        sys.exit(1)
+
+
 async def cmd_status(args, settings: Settings) -> None:
     from printfarm.contracts import Envelope
 
@@ -288,6 +295,9 @@ def main(argv: list[str] | None = None) -> None:
     sub.add_parser("status")
     w = sub.add_parser("watch")
     w.add_argument("--telemetry", action="store_true")
+    pr = sub.add_parser("probe", help="check a real printer's connection (TLS, MQTT login, report, FTPS) before use")
+    pr.add_argument("printers", nargs="*", help="printer ids in the fleet file (default: every real Bambu printer)")
+    pr.add_argument("--wait", type=float, default=25.0, help="seconds to wait for the first status report")
     rs = sub.add_parser("reset-data", help="remove demo / test data before real printers (stop the agents first)")
     rs.add_argument("--yes", action="store_true", help="really remove it (without: a dry run that changes nothing)")
     rs.add_argument("--keep-user", action="append", metavar="USERNAME",
@@ -308,6 +318,7 @@ def main(argv: list[str] | None = None) -> None:
         "status": cmd_status,
         "watch": cmd_watch,
         "reset-data": cmd_reset,
+        "probe": cmd_probe,
     }
     try:
         asyncio.run(handlers[args.cmd](args, settings))

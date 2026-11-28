@@ -37,6 +37,7 @@ from printfarm.contracts.messages import (
     PlateScheduled,
     PlateStackEmpty,
     PrinterConnectivity,
+    PrinterFilamentChanged,
     PrinterPolicyChanged,
     PrintFinished,
     PrintStarted,
@@ -44,6 +45,7 @@ from printfarm.contracts.messages import (
     StartPrint,
     UpsertMaintenanceTask,
 )
+from printfarm.filament import color_name, named
 
 
 def task_of(r) -> mt.Task:
@@ -69,11 +71,18 @@ class FleetAgent(Agent):
                     "simulated, max_z, ams_slots, loaded) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
                     "ON CONFLICT (printer_id) DO UPDATE SET "
                     "vendor = EXCLUDED.vendor, bed_w = EXCLUDED.bed_w, bed_d = EXCLUDED.bed_d, "
-                    "nozzle_mm = EXCLUDED.nozzle_mm, material = EXCLUDED.material, color = EXCLUDED.color, "
+                    "nozzle_mm = EXCLUDED.nozzle_mm, "
                     "model = EXCLUDED.model, simulated = EXCLUDED.simulated, max_z = EXCLUDED.max_z, "
-                    "ams_slots = EXCLUDED.ams_slots, loaded = EXCLUDED.loaded",
+                    "ams_slots = EXCLUDED.ams_slots, "
+                    # a printer that reports its own filament keeps what it reported (fleet.toml is the start only)
+                    "loaded = CASE WHEN %s AND fleet.printers.filament_reported_at IS NOT NULL "
+                    "THEN fleet.printers.loaded ELSE EXCLUDED.loaded END, "
+                    "material = CASE WHEN %s AND fleet.printers.filament_reported_at IS NOT NULL "
+                    "THEN fleet.printers.material ELSE EXCLUDED.material END, "
+                    "color = CASE WHEN %s AND fleet.printers.filament_reported_at IS NOT NULL "
+                    "THEN fleet.printers.color ELSE EXCLUDED.color END",
                     (p.id, p.vendor, p.bed_mm[0], p.bed_mm[1], p.nozzle_mm, p.material, p.color, p.model, p.simulated,
-                     p.max_z_mm, p.ams_slots, Jsonb(loaded)),
+                     p.max_z_mm, p.ams_slots, Jsonb(loaded), *[p.filament_from_printer] * 3),
                 )
                 await self._seed_hours(conn, p.id, p.initial_print_hours)
                 # Default maintenance tasks, once per printer (the owner may change or archive them later).
@@ -240,6 +249,27 @@ class FleetAgent(Agent):
         await conn.execute(
             "UPDATE fleet.printers SET online = %s, updated_at = now() WHERE printer_id = %s", (ev.online, ev.printer_id)
         )
+        self._kick.set()
+
+    @on("evt.printer.filament.changed")
+    async def filament_changed(self, env, ev: PrinterFilamentChanged, conn):
+        """The printer says what is loaded: the scheduler now offers it jobs of exactly those filaments."""
+        cfg = next((p for p in self.fleet.printers if p.id == ev.printer_id), None)
+        if cfg is None or not cfg.filament_from_printer:
+            return
+        if cfg.ams_slots:
+            loaded = named([(s.slot, s.material, s.color) for s in ev.slots])
+            material, color = loaded[0] if loaded else (None, None)
+        else:
+            loaded = []
+            ext = ev.external
+            material, color = (ext.material, color_name(ext.color)) if ext else (None, None)
+        await conn.execute(
+            "UPDATE fleet.printers SET loaded = %s, material = coalesce(%s, material), color = coalesce(%s, color), "
+            "filament_reported_at = now(), updated_at = now() WHERE printer_id = %s",
+            (Jsonb(loaded), material, color, ev.printer_id))
+        self.log.info("printer %s filament from the printer: %s", ev.printer_id,
+                      ", ".join(f"{m} {c}" for m, c in loaded) if loaded else f"{material} {color}")
         self._kick.set()
 
     # A calibrating printer is moving on its own: the scheduler must not send it a plate meanwhile.

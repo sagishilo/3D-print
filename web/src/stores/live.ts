@@ -73,7 +73,8 @@ export const useLive = defineStore('live', () => {
     const { d } = entry
     const data = entry.item.data.data as Record<string, any>
     if (d.kind === 'printer.connection.changed') printers.setOnline(data.printer_id, data.online)
-    if (d.kind.startsWith('fleet.plate.') || d.kind.startsWith('printer.print.') || d.kind.startsWith('printer.calibration.'))
+    if (d.kind.startsWith('fleet.plate.') || d.kind.startsWith('printer.print.') || d.kind.startsWith('printer.calibration.') ||
+      d.kind === 'printer.filament.changed')
       void printers.load()
     if (d.kind === 'printer.calibration.finished') {
       if (data.succeeded) toasts.ok('Calibration done', d.text)

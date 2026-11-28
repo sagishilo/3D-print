@@ -42,8 +42,10 @@ font = "Noto Sans Hebrew:style=Bold"
 # print_url = "file:///sdcard/{file}" ## A1 series: the uploaded file on the SD card (community-documented)
 # nozzle_mm = 0.4
 # ams_slots = 4                       ## one AMS Lite: multi-colour files only ever go to this printer
-# ams_filaments = ["PLA/black", "PLA/white", "PLA/red", "PLA/blue"]   ## what is in slots 1-4 now; edit when you swap
+# ams_filaments = ["PLA/black", "PLA/white", "PLA/red", "PLA/blue"]   ## starting guess for slots 1-4 (see below)
 # initial_print_hours = 1116          ## the printer's own counter (Settings > Device > print hours)
+# filament_from_printer = true       ## what the AMS Lite reports replaces ams_filaments: no editing at a spool swap
+# # tls_fingerprint = "AB:CD:..."    ## the printer's certificate, recorded by scripts/connect_printers.py
 # # maintenance_done_hours = { lube-rods = 1100, nozzle-check = 1100 }  ## optional: print hours at the last service
 # <<< bambu-a1
 
@@ -57,9 +59,11 @@ font = "Noto Sans Hebrew:style=Bold"
 # access_code_env = "BAMBU_CODE_BAMBU_A1_MINI"
 # print_url = "file:///sdcard/{file}"
 # nozzle_mm = 0.4
-# material = "PLA"                    ## the one external spool on it now
+# material = "PLA"                    ## starting guess for the external spool (see below)
 # color = "black"
 # initial_print_hours = 497
+# filament_from_printer = true       ## what the printer reports on its spool replaces material / color
+# # tls_fingerprint = "AB:CD:..."    ## recorded by scripts/connect_printers.py
 # <<< bambu-a1-mini
 
 # Any other Bambu Lab printer (LAN mode: MQTT over TLS on 8883, implicit FTPS on 990 for uploads):

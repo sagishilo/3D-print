@@ -23,6 +23,8 @@ from pathlib import Path
 
 import httpx
 
+from printfarm.tls_pin import pinned_context
+
 
 class UploadError(RuntimeError):
     """The plate file could not be transferred; the message is shown to the operator.
@@ -61,12 +63,10 @@ def md5_of(path: Path) -> str:
 # ---------------------------------------------------------------- Bambu: implicit FTPS
 
 
-def printer_tls_context() -> ssl.SSLContext:
-    ctx = ssl.create_default_context()
-    ctx.check_hostname = False
-    ctx.verify_mode = ssl.CERT_NONE  # printers present a self-signed certificate on the LAN
-    ctx.maximum_version = ssl.TLSVersion.TLSv1_2
-    return ctx
+def printer_tls_context(fingerprint: str = "") -> ssl.SSLContext:
+    """The printer's own certificate (no public CA), verified by its recorded fingerprint (tls_pin.py) on the control
+    and every data connection, before the access code is sent; TLS 1.2, which the printers' FTP server speaks."""
+    return pinned_context(fingerprint, max_tls12=True)
 
 
 class ImplicitFtpTls(ftplib.FTP_TLS):
@@ -111,8 +111,8 @@ class ImplicitFtpTls(ftplib.FTP_TLS):
 
 
 def _ftps_upload_blocking(host: str, port: int, access_code: str, data: io.BufferedIOBase, remote_name: str,
-                          size: int, timeout: float, reuse_session: bool) -> None:
-    ftp = ImplicitFtpTls(context=printer_tls_context(), timeout=timeout, reuse_session=reuse_session)
+                          size: int, timeout: float, reuse_session: bool, fingerprint: str = "") -> None:
+    ftp = ImplicitFtpTls(context=printer_tls_context(fingerprint), timeout=timeout, reuse_session=reuse_session)
     try:
         ftp.connect(host, port)
         ftp.login("bblp", access_code)
@@ -138,14 +138,14 @@ def _ftps_upload_blocking(host: str, port: int, access_code: str, data: io.Buffe
 
 
 async def upload_ftps(plate: PlateFile, *, host: str, port: int, access_code: str, timeout: float = 600,
-                      reuse_session: bool = True) -> float:
+                      reuse_session: bool = True, fingerprint: str = "") -> float:
     """Upload ``plate`` to a Bambu printer; returns the seconds it took."""
     t0 = time.monotonic()
 
     def run() -> None:
         with plate.path.open("rb") as fh:
             _ftps_upload_blocking(host, port, access_code, fh, plate.remote_name, plate.size,
-                                  timeout=min(timeout, 60), reuse_session=reuse_session)
+                                  timeout=min(timeout, 60), reuse_session=reuse_session, fingerprint=fingerprint)
 
     try:
         await asyncio.wait_for(asyncio.to_thread(run), timeout)

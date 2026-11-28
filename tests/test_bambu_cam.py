@@ -150,3 +150,43 @@ async def test_http_snapshot_and_status():
             cams["p1s-sim"].task.cancel()
         http.close()
         server.server.close()
+
+
+def _sim_fp() -> str:
+    from test_tls_pin import sim_fp
+
+    return sim_fp()
+
+
+async def test_a_pinned_camera_connects_to_its_own_printer():
+    server = await camera_server()
+    cam = bambu_cam.Camera("p1s-sim", "127.0.0.1", CODE, server.port, fingerprint=_sim_fp().replace(":", "").lower())
+    cam.viewers = 1
+    cam.ensure_running()
+    try:
+        await until(lambda: cam.frames >= 2)
+        assert cam.connected
+    finally:
+        await stop(cam, server)
+
+
+async def test_another_certificate_never_gets_the_access_code():
+    server = await camera_server()
+    cam = bambu_cam.Camera("p1s-sim", "127.0.0.1", CODE, server.port, fingerprint="AB" * 32)
+    cam.viewers = 1
+    cam.ensure_running()
+    try:
+        await until(lambda: "certificate changed" in cam.last_error)
+        assert cam.frames == 0 and not cam.connected
+    finally:
+        await stop(cam, server)
+
+
+def test_a_bad_fingerprint_skips_the_camera(monkeypatch):
+    monkeypatch.setenv("BAMBU_CAMS", "a1=10.0.0.5,mini=10.0.0.6")
+    monkeypatch.setenv("BAMBU_CODE_A1", "12345678")
+    monkeypatch.setenv("BAMBU_CODE_MINI", "12345678")
+    monkeypatch.setenv("BAMBU_FP_A1", "not-a-fingerprint")
+    monkeypatch.setenv("BAMBU_FP_MINI", "cd" * 32)
+    cams = bambu_cam.load_cameras()
+    assert list(cams) == ["mini"] and cams["mini"].fingerprint.startswith("CD:CD")

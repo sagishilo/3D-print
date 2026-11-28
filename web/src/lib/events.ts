@@ -201,6 +201,12 @@ export function describe(env: Envelope): Described {
         d.succeeded ? 'ok' : 'danger',
         'printer',
       )
+    case 'printer.filament.changed': {
+      const slots = (d.slots as { material: string; color: string }[] | undefined) ?? []
+      const ext = d.external as { material: string; color: string } | null | undefined
+      const what = slots.map((s) => `${s.material} ${s.color.slice(0, 7)}`).join(' · ') || (ext ? `${ext.material} ${ext.color.slice(0, 7)}` : '—')
+      return out(t('printerLink.filamentFeed', { printer: d.printer_id, what }), 'idle', 'stock')
+    }
     case 'printer.plate.uploaded':
       return out(`${d.remote_file} uploaded to ${d.printer_id} (${bytes(d.bytes)}, ${d.seconds} s)`, 'idle', 'printer')
     case 'printer.print.started':

@@ -287,7 +287,7 @@ export const en = {
     iphone: 'iPhone: open the file, Settings › Profile downloaded › Install; then Settings › General › About › Certificate trust settings › turn it on.',
     step3: '3. Open the dashboard and add it to the home screen',
     step3Help: 'Chrome: menu › Install app. Safari: Share › Add to Home Screen. Alerts come by Telegram.',
-    away: 'Away from the farm: install Tailscale on this PC and the phone, then run “tailscale serve --bg https+insecure://localhost:443” on the PC; the app opens at the PC’s Tailscale name with nothing else to change.',
+    away: 'Away from the farm: install Tailscale (free) on this PC and the phone with the same account, then run scripts\\remote_access.ps1 on the PC. The app opens at the PC’s private Tailscale name, for your devices only; no router port is opened (README: Remote access).',
   },
   catalog: {
     onSale: 'On sale',
@@ -363,6 +363,14 @@ export const en = {
     rightsBy: 'Commercial rights confirmed by {by}',
     newOffNote: 'Starts switched off: the licence does not allow selling prints.',
     source: 'Model page',
+  },
+  printerLink: {
+    fromPrinter: 'reported by the printer',
+    fromConfig: 'from fleet.toml (until the printer reports)',
+    externalSpool: 'External spool',
+    spool: 'Spool',
+    spoolLeft: 'Spool remaining',
+    filamentFeed: '{printer} reports its filament: {what}',
   },
   systemCard: {
     title: 'Integrations',

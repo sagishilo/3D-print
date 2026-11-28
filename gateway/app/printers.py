@@ -18,7 +18,7 @@ PROTOCOL = {"bambu": "Bambu MQTT", "moonraker": "Klipper"}
 SAMPLE_FIELDS = ("observed_at", "status", "plate_id", "progress", "layer", "total_layers", "nozzle_temp",
                  "nozzle_target", "bed_temp", "bed_target", "remaining_s", "error_code")
 PRINTER_COLUMNS = ("printer_id, vendor, model, simulated, bed_w, bed_d, nozzle_mm, material, color, online, busy, "
-                   "bed_clear, calibrating, updated_at, max_z, ams_slots, loaded")
+                   "bed_clear, calibrating, updated_at, max_z, ams_slots, loaded, filament_reported_at")
 LOG_SUBJECTS = ("evt.printer.>", "evt.fleet.plate.>")
 SEVERITY_RANK = {"info": 0, "warning": 1, "critical": 2}
 
@@ -53,6 +53,8 @@ def _printer(r: dict, state: dict | None, cams: set[str], calibration: dict | No
         "camera": r["printer_id"] in cams, "calibration": calibration,
         "max_z_mm": r.get("max_z") or None, "ams_slots": r.get("ams_slots") or 0,
         "ams_filaments": [f"{m} {c}" for m, c in (r.get("loaded") or [])],
+        # when the printer itself last said what is loaded (filament_from_printer); None: fleet.toml's values
+        "filament_reported_at": r.get("filament_reported_at"),
     }
 
 

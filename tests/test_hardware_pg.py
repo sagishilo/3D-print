@@ -100,3 +100,40 @@ async def test_a_multi_colour_file_prints_on_the_a1_and_a_small_one_on_the_mini(
     assert placed == {"multi": A1, "small": MINI}
     job = (await rows(db, "SELECT filament_count, printer_model FROM fleet.jobs WHERE job_id = 'small'"))[0]
     assert job["printer_model"] == "N1" and job["filament_count"] == 1
+
+
+async def test_the_printer_reports_its_filament_and_the_scheduler_follows(db):
+    from printfarm.config import FleetCfg, printer_cfg
+    from printfarm.contracts import new_message
+    from printfarm.contracts.messages import FilamentSlot, PrinterFilamentChanged
+
+    live = FleetCfg(printers=[
+        printer_cfg({"id": A1, "vendor": "bambu", "model": "a1", "nozzle_mm": 0.4, "ams_slots": 4,
+                     "ams_filaments": ["PLA/black"], "filament_from_printer": True}),
+        printer_cfg({"id": MINI, "vendor": "bambu", "model": "a1-mini", "nozzle_mm": 0.4, "material": "PLA",
+                     "color": "black", "filament_from_printer": True}),
+    ], materials=[], spools=[])
+    a = await start(db, live)
+
+    async def report(ev):
+        async with db.tx() as conn:
+            await a.filament_changed(new_message(ev, source="/test"), ev, conn)
+
+    await report(PrinterFilamentChanged(printer_id=A1, slots=[
+        FilamentSlot(slot=0, material="PLA", color="#FFFFFFFF"), FilamentSlot(slot=2, material="PETG", color="#C12E1FFF")]))
+    await report(PrinterFilamentChanged(printer_id=MINI, external=FilamentSlot(slot=254, material="PLA", color="#00AE42FF")))
+    p = {r["printer_id"]: r for r in await rows(db, "SELECT * FROM fleet.printers WHERE printer_id = ANY(%s)", [A1, MINI])}
+    assert p[A1]["loaded"] == [["PLA", "white"], ["PETG", "red"]] and (p[A1]["material"], p[A1]["color"]) == ("PLA", "white")
+    assert (p[MINI]["material"], p[MINI]["color"]) == ("PLA", "green") and p[MINI]["filament_reported_at"] is not None
+
+    # a restart keeps what the printers reported; fleet.toml's values are only the start
+    await start(db, live)
+    p = {r["printer_id"]: r for r in await rows(db, "SELECT * FROM fleet.printers WHERE printer_id = ANY(%s)", [A1, MINI])}
+    assert p[A1]["loaded"] == [["PLA", "white"], ["PETG", "red"]] and p[MINI]["color"] == "green"
+
+    # a printer configured without filament_from_printer ignores reports and keeps fleet.toml's filament
+    plain = await start(db, fleet_cfg())
+    async with db.tx() as conn:
+        ev = PrinterFilamentChanged(printer_id=MINI, external=FilamentSlot(slot=254, material="PETG", color="#0A2989FF"))
+        await plain.filament_changed(new_message(ev, source="/test"), ev, conn)
+    assert (await rows(db, "SELECT color FROM fleet.printers WHERE printer_id = %s", MINI))[0]["color"] == "black"

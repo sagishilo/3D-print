@@ -46,6 +46,7 @@ export interface PrinterHardware {
   host_load: number | null
   ams: AmsUnit[]
   hms: string[]
+  external?: AmsTray | null // the external spool (Bambu vt_tray: the A1 mini's only spool)
 }
 
 export interface PrinterState {
@@ -83,6 +84,7 @@ export interface Printer {
   max_z_mm?: number | null        // build height (fleet.toml / the printer model)
   ams_slots?: number              // 0: one external spool
   ams_filaments?: string[]        // what is in the AMS slots, in order ("PLA black")
+  filament_reported_at?: string | null // when the printer itself last said what is loaded; null: fleet.toml's values
   nozzle_mm: number
   material: string
   color: string

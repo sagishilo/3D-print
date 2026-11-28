@@ -41,6 +41,7 @@ from printfarm.agents.telemetry.transfer import PlateFile, upload_ftps, upload_m
 from printfarm.config import PrinterCfg
 from printfarm.contracts.calibration import Routine
 from printfarm.contracts.messages import AmsTray, AmsUnit, PrinterHardware, PrinterState, PrinterStatus
+from printfarm.tls_pin import pinned_context
 
 log = logging.getLogger(__name__)
 
@@ -233,6 +234,14 @@ def bambu_hardware(r: dict, firmware: str | None) -> PrinterHardware:
                                  remaining_pct=remain if remain is not None and remain >= 0 else None))
         units.append(AmsUnit(unit=unit, humidity_level=_num(u.get("humidity"), int), temp=_num(u.get("temp")),
                              trays=trays))
+    external = None
+    vt = r.get("vt_tray")
+    if isinstance(vt, dict) and str(vt.get("tray_type") or "").strip():
+        color = str(vt.get("tray_color") or "")
+        remain = _num(vt.get("remain"), int)
+        external = AmsTray(unit=255, slot=254, material=str(vt["tray_type"]).strip(),
+                           color=f"#{color[:6]}" if len(color) >= 6 else None,
+                           remaining_pct=remain if remain is not None and remain >= 0 else None)
     hms = []
     for h in r.get("hms") or []:
         attr, code = _num(h.get("attr"), int), _num(h.get("code"), int)
@@ -244,6 +253,7 @@ def bambu_hardware(r: dict, firmware: str | None) -> PrinterHardware:
         speed_mode=BAMBU_SPEED.get(level) if level else None, speed_pct=_num(r.get("spd_mag"), int),
         nozzle_diameter=_num(r.get("nozzle_diameter")), nozzle_type=r.get("nozzle_type") or None,
         wifi_dbm=_num(r.get("wifi_signal"), int), firmware=firmware, stage=stage, ams=units, hms=hms,
+        external=external,
     )
 
 
@@ -259,12 +269,9 @@ class BambuMqttAdapter(PrinterAdapter):
     def _tls(self) -> ssl.SSLContext | None:
         if not self.cfg.tls:
             return None
-        ctx = ssl.create_default_context()
-        # Bambu printers present a self-signed certificate. Pin it in production
-        # (ctx.load_verify_locations(<printer CA>)); here we only disable hostname checks.
-        ctx.check_hostname = False
-        ctx.verify_mode = ssl.CERT_NONE
-        return ctx
+        # Bambu printers present their own certificate (no public CA): verified by its recorded fingerprint
+        # (tls_pin.py) inside the handshake, before the access code is sent. Unpinned: encrypted, not verified.
+        return pinned_context(self.cfg.tls_fingerprint)
 
     async def _session(self) -> None:
         code = self.cfg.access_code()
@@ -315,7 +322,8 @@ class BambuMqttAdapter(PrinterAdapter):
 
     async def upload(self, plate: PlateFile, timeout: float) -> float:
         return await upload_ftps(plate, host=self.cfg.ftp_host or self.cfg.host, port=self.cfg.ftp_port,
-                                 access_code=self.cfg.access_code(), timeout=timeout)
+                                 access_code=self.cfg.access_code(), timeout=timeout,
+                                 fingerprint=self.cfg.ftp_tls_fingerprint or self.cfg.tls_fingerprint)
 
     def ams_mapping(self, plate: PlateFile) -> list[int] | str:
         """Which AMS slot feeds each filament of the plate, from what the AMS reports now (ams.py); "" without an

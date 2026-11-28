@@ -19,6 +19,7 @@ Config (env):  BAMBU_CAMS = "p1s-01=192.168.50.23,a1-mini=192.168.50.24"   (host
                optional: BAMBU_CAM_READ_TIMEOUT (15 s), BAMBU_CAM_RETRY (3 s), BAMBU_CAM_IDLE_CLOSE (30 s)
 """
 import asyncio
+import hashlib
 import json
 import logging
 import os
@@ -37,6 +38,46 @@ RETRY_S = float(os.environ.get("BAMBU_CAM_RETRY", "3"))
 IDLE_CLOSE_S = float(os.environ.get("BAMBU_CAM_IDLE_CLOSE", "30"))
 
 
+class PinMismatch(ssl.SSLError):
+    """The camera port presented another certificate than the one recorded: no access code is sent to it."""
+
+
+def normalize_fp(fp: str) -> str:
+    raw = "".join(c for c in (fp or "").upper() if c not in ": ")
+    if len(raw) != 64 or any(c not in "0123456789ABCDEF" for c in raw):
+        raise ValueError("a certificate fingerprint is 64 hex digits (SHA-256)")
+    return ":".join(raw[i:i + 2] for i in range(0, 64, 2))
+
+
+class _PinnedObject(ssl.SSLObject):
+    """asyncio TLS: the peer certificate is checked right after the handshake, before anything is written (the same
+    rule as src/printfarm/tls_pin.py, which this image does not ship)."""
+
+    _pin_ok = False
+
+    def do_handshake(self):
+        super().do_handshake()
+        self._verify_pin()
+
+    def _verify_pin(self) -> None:
+        want = getattr(self.context, "pin", "")
+        if want and not self._pin_ok:
+            der = self.getpeercert(binary_form=True)
+            got = normalize_fp(hashlib.sha256(der).hexdigest()) if der else "none"
+            if got != want:
+                raise PinMismatch(f"camera certificate changed (expected {want[:17]}…, got {got[:17]}…): not connecting")
+        self._pin_ok = True
+
+    def write(self, data):
+        self._verify_pin()
+        return super().write(data)
+
+
+class PinnedContext(ssl.SSLContext):
+    sslobject_class = _PinnedObject
+    pin = ""
+
+
 def auth_packet(access_code: str, username: str = "bblp") -> bytes:
     return (struct.pack("<IIII", 0x40, 0x3000, 0, 0)
             + username.encode().ljust(32, b"\0")
@@ -44,8 +85,9 @@ def auth_packet(access_code: str, username: str = "bblp") -> bytes:
 
 
 class Camera:
-    def __init__(self, cam_id: str, host: str, code: str, port: int = PORT):
+    def __init__(self, cam_id: str, host: str, code: str, port: int = PORT, fingerprint: str = ""):
         self.id, self.host, self.port, self.code = cam_id, host, port, code
+        self.fingerprint = normalize_fp(fingerprint) if fingerprint else ""
         self.frame: bytes | None = None          # newest frame of the CURRENT connection, None when disconnected
         self.new_frame = asyncio.Condition()
         self.viewers = 0
@@ -56,9 +98,12 @@ class Camera:
         self.last_frame_at = 0.0
 
     def _ssl(self) -> ssl.SSLContext:
-        ctx = ssl.create_default_context()
+        # The printer's own certificate (no public CA): verified by its recorded fingerprint (BAMBU_FP_<ID>) before
+        # the access code is sent; without one, encrypted but not verified.
+        ctx = PinnedContext(ssl.PROTOCOL_TLS_CLIENT)
         ctx.check_hostname = False
-        ctx.verify_mode = ssl.CERT_NONE  # printer uses a self-signed certificate on the LAN
+        ctx.verify_mode = ssl.CERT_NONE
+        ctx.pin = self.fingerprint
         return ctx
 
     def status(self) -> dict:
@@ -137,11 +182,19 @@ def parse_cams(spec: str) -> list[tuple[str, str, int]]:
 def load_cameras() -> dict[str, Camera]:
     cams = {}
     for cam_id, host, port in parse_cams(os.environ.get("BAMBU_CAMS", "")):
-        code = os.environ.get(f"BAMBU_CODE_{cam_id.replace('-', '_').upper()}", "")
+        key = cam_id.replace('-', '_').upper()
+        code = os.environ.get(f"BAMBU_CODE_{key}", "")
         if not code:
             log.error("%s: missing access code env var, skipped", cam_id)
             continue
-        cams[cam_id] = Camera(cam_id, host, code, port)
+        fp = os.environ.get(f"BAMBU_FP_{key}", "")
+        try:
+            cams[cam_id] = Camera(cam_id, host, code, port, fp)
+        except ValueError as exc:
+            log.error("%s: BAMBU_FP_%s: %s; skipped", cam_id, key, exc)
+            continue
+        if not fp:
+            log.warning("%s: no BAMBU_FP_%s: the camera is encrypted but not verified", cam_id, key)
     return cams
 
 

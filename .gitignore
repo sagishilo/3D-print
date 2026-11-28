@@ -26,3 +26,6 @@ web/playwright-report/
 
 # model files downloaded for import (MakerWorld etc.): licensed per model, never committed
 imports/
+
+# the real printers (scripts/connect_printers.py): addresses, serials, certificate fingerprints
+config/*.local.toml

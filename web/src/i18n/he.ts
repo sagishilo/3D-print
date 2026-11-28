@@ -290,7 +290,7 @@ export const he: Same<Catalogue> = {
     iphone: 'אייפון: פותחים את הקובץ, הגדרות › פרופיל הורד › התקנה; ואז הגדרות › כללי › אודות › הגדרות אמון באישורים › מדליקים.',
     step3: '3. פותחים את הדשבורד ומוסיפים למסך הבית',
     step3Help: 'Chrome: תפריט › התקנת אפליקציה. Safari: שיתוף › הוספה למסך הבית. התראות מגיעות ב-Telegram.',
-    away: 'מחוץ לחווה: מתקינים Tailscale במחשב הזה ובטלפון, ומריצים במחשב “tailscale serve --bg https+insecure://localhost:443”; האפליקציה נפתחת בשם של המחשב ב-Tailscale, בלי לשנות שום דבר אחר.',
+    away: 'מחוץ לחווה: מתקינים Tailscale (חינם) במחשב הזה ובטלפון, עם אותו חשבון, ומריצים במחשב את scripts\\remote_access.ps1. האפליקציה נפתחת בשם הפרטי של המחשב ב-Tailscale, רק למכשירים שלכם; שום פורט בנתב לא נפתח (README: Remote access).',
   },
   catalog: {
     onSale: 'במכירה',
@@ -366,6 +366,14 @@ export const he: Same<Catalogue> = {
     rightsBy: 'הזכויות המסחריות אושרו על ידי {by}',
     newOffNote: 'מתחיל כבוי: הרישיון לא מתיר מכירת הדפסות.',
     source: 'דף המודל',
+  },
+  printerLink: {
+    fromPrinter: 'כפי שהמדפסת מדווחת',
+    fromConfig: 'מ-fleet.toml (עד שהמדפסת מדווחת)',
+    externalSpool: 'גליל חיצוני',
+    spool: 'גליל',
+    spoolLeft: 'כמה נשאר בגליל',
+    filamentFeed: '{printer} מדווחת על הפילמנט שלה: {what}',
   },
   systemCard: {
     title: 'חיבורים',

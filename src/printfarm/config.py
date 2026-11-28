@@ -30,6 +30,14 @@ class PrinterCfg:
     camera_port: int = 6000           # P1/A1 camera; used by the simulator (bambu-cam has its own setting)
     print_url: str = "ftp:///{file}"  # project_file "url"; {file} = the uploaded file name (verify per firmware)
     use_ams: bool = False
+    # The printer's TLS certificate, SHA-256 (printfarm/tls_pin.py), recorded on the LAN by scripts/connect_printers.py:
+    # every MQTT and FTPS connection must present exactly this certificate before the access code is sent. "" = not
+    # pinned (encrypted, but the printer is not verified).
+    tls_fingerprint: str = ""
+    ftp_tls_fingerprint: str = ""       # FTPS (990), when the printer shows another certificate there; "" = the same
+    # Filament from the printer itself (Bambu): what the AMS slots, or the external spool, report replaces
+    # ams_filaments / material / color as soon as the printer reports (they are only the starting point).
+    filament_from_printer: bool = False
     # average power while printing, in watts, for the electricity cost of each plate (0 = the model's average, else
     # the finance default)
     watts: float = 0
@@ -110,6 +118,14 @@ def printer_cfg(p: dict) -> PrinterCfg:
     if any(not isinstance(v, int | float) or v < 0 or v > hours for v in done.values()):
         raise FleetConfigError(f"printer {pid}: maintenance_done_hours are print hours between 0 and initial_print_hours")
     p["maintenance_done_hours"] = tuple(sorted((str(k), float(v)) for k, v in done.items()))
+    for key in ("tls_fingerprint", "ftp_tls_fingerprint"):
+        if p.get(key):
+            from printfarm.tls_pin import normalize
+
+            try:
+                p[key] = normalize(str(p[key]))
+            except ValueError as exc:
+                raise FleetConfigError(f"printer {pid}: {key}: {exc}") from None
     return PrinterCfg(**p)
 
 

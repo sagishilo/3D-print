@@ -786,6 +786,7 @@ class PrinterHardware(BaseModel):
     wifi_dbm: int | None = None
     firmware: str | None = None
     stage: str | None = None              # what the printer is doing right now ("auto bed leveling", ...)
+    external: AmsTray | None = None       # the external spool (Bambu vt_tray: the A1 mini's only spool)
     homed_axes: str | None = None         # Klipper: "xyz" when homed
     bed_mesh: str | None = None           # Klipper: active bed mesh profile
     host_load: float | None = None        # Klipper host: 1-minute load average
@@ -911,6 +912,22 @@ class CalibrationFinished(Event):
     started: bool = True
     detail: str = ""
     seconds: float = 0.0
+
+
+class FilamentSlot(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    slot: int                             # AMS: unit * 4 + slot; the external spool: 254
+    material: str                         # as the printer reports it, upper case: PLA, PETG...
+    color: str                            # "#RRGGBB" (or "#RRGGBBAA": alpha 00 = transparent)
+
+
+class PrinterFilamentChanged(Event):
+    """What a printer reports loaded changed (an AMS slot, the external spool); filament_from_printer printers only."""
+
+    subject: ClassVar[str] = "evt.printer.filament.changed"
+    printer_id: str
+    slots: list[FilamentSlot] = []
+    external: FilamentSlot | None = None
 
 
 class PrinterConnectivity(Event):
