@@ -180,3 +180,28 @@ async def test_a_camera_suspicion_is_recorded_suggested_and_dismissed():
     done = (await rows(db, "SELECT resolved_by, resolved_at FROM telemetry.failures WHERE id = %s", row["id"]))[0]
     assert done["resolved_by"] == "dana" and done["resolved_at"] is not None
     await db.close()
+
+
+async def test_a_printer_in_bambu_app_mode_gets_no_plates_until_it_is_back_in_farm_mode(agent):
+    from printfarm.contracts.messages import PrinterConnectivity, PrinterLinkProblem, SetPrinterMode
+
+    a, db = agent
+    await send(a, db, a.printer_mode, SetPrinterMode(printer_id=P, mode="cloud", changed_by="admin"))
+    row = (await rows(db, "SELECT op_mode, mode_changed_by FROM fleet.printers WHERE printer_id = %s", P))[0]
+    assert row == {"op_mode": "cloud", "mode_changed_by": "admin"}
+    await enqueue(a, db, "mode-1")
+    assert await a.schedule() == 0 and await plates(db) == []             # online, idle, bed clear: still nothing
+    # telemetry's hints are for Farm printers only (a Bambu App printer is not expected to connect)
+    await send(a, db, a.link_problem, PrinterLinkProblem(printer_id=P, hint="no answer on 8883"))
+    assert (await rows(db, "SELECT link_problem FROM fleet.printers WHERE printer_id = %s", P))[0]["link_problem"] is None
+    # back to Farm: a hint is kept until the printer connects, then cleared; plates go to it again
+    await send(a, db, a.printer_mode, SetPrinterMode(printer_id=P, mode="farm", changed_by="admin"))
+    await send(a, db, a.link_problem, PrinterLinkProblem(printer_id=P, hint="the printer refused the access code"))
+    assert (await rows(db, "SELECT link_problem FROM fleet.printers WHERE printer_id = %s", P))[0]["link_problem"] == \
+        "the printer refused the access code"
+    await send(a, db, a.connectivity, PrinterConnectivity(printer_id=P, online=True))
+    assert (await rows(db, "SELECT link_problem FROM fleet.printers WHERE printer_id = %s", P))[0]["link_problem"] is None
+    assert await a.schedule() == 1 and len(await plates(db)) == 1
+    events = await rows(db, "SELECT envelope->'data' AS d FROM messaging.outbox WHERE producer = 'fleet' "
+                            "AND subject = 'evt.fleet.printer.mode_changed' ORDER BY seq")
+    assert [e["d"]["mode"] for e in events] == ["cloud", "farm"]

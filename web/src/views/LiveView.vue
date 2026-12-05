@@ -12,6 +12,7 @@ import { clock } from '@/lib/format'
 import { useLive } from '@/stores/live'
 import { type DisplayStatus, STATUS_TONE, usePrinters } from '@/stores/printers'
 import { useAuth } from '@/stores/auth'
+import { t } from '@/i18n'
 
 const route = useRoute()
 const router = useRouter()
@@ -34,7 +35,7 @@ async function select(id: string | null) {
 }
 const toggle = (id: string) => select(id === selected.value ? null : id)
 
-const ORDER: DisplayStatus[] = ['printing', 'heating', 'paused', 'failed', 'finished', 'idle', 'offline']
+const ORDER: DisplayStatus[] = ['printing', 'heating', 'paused', 'failed', 'finished', 'idle', 'offline', 'app']
 const counts = computed(() => ORDER.filter((s) => printers.counts[s]).map((s) => ({ s, n: printers.counts[s], tone: STATUS_TONE[s] })))
 
 const gapText = computed(() => {
@@ -56,7 +57,7 @@ const gapText = computed(() => {
     </div>
     <div class="head-actions">
       <ul class="counts" aria-label="Printer states" data-tour="state-counts">
-        <li v-for="c in counts" :key="c.s" class="pill" :class="`tone-${c.tone}`"><span class="dot" aria-hidden="true" />{{ c.n }} {{ c.s }}</li>
+        <li v-for="c in counts" :key="c.s" class="pill" :class="`tone-${c.tone}`"><span class="dot" aria-hidden="true" />{{ c.s === 'app' ? t('printerMode.count', { n: c.n }) : `${c.n} ${c.s}` }}</li>
       </ul>
     </div>
   </div>

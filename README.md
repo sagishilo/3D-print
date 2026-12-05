@@ -298,6 +298,22 @@ The scheduler and the printer both check every plate (`fleet/policy.py` `unfit`,
     If a start fails, the plate's reason says why: the printer's reply, an AMS mismatch, the wrong model, or too tall. Send me that line.
 15. **Optional:** measure each printer with a smart plug over a long print and put the average in `watts` (fleet.toml) for exact electricity costs.
 
+## Farm (LAN) or Bambu App (Cloud), per printer
+
+A Bambu printer answers the farm only with **LAN Only Mode** ON (MQTT on 8883, FTPS on 990). To print from Bambu
+Studio's cloud or the Bambu Handy app, switch that printer to **Bambu App (Cloud)** first: Printer Fleet › the
+printer's **Details** › *Operating mode*. Each tile, the Hardware tab and the Catalog's Print line show the mode.
+
+- **To Bambu App (Cloud).** The steps are shown and ticked before the switch. The scheduler stops sending the printer
+  plates, the farm stops connecting to it (no false offline or timeout alarms), its tile reads *Bambu App*, and
+  Print says *it is in Bambu App mode*. Then on the printer: *Settings › LAN Only Mode › OFF*.
+- **Back to Farm (LAN).** On the printer: *LAN Only Mode › ON* (and Developer Mode ON). If the screen shows a new
+  access code, run `python scripts/connect_printers.py` with it first. After the switch the farm connects at once,
+  the card shows *Checking the connection…* then *Connected*, and scheduling resumes.
+- **When a Farm printer does not connect,** its tile says *Not connecting* and the card says what to check: no
+  answer on 8883 (still in Bambu App mode, off, asleep, or a new IP), the access code refused (Bambu changed it), or
+  another certificate at that address.
+
 ## Bambu Studio: presets and sliced exports, straight into the Catalog
 
 Bambu Studio on the farm PC feeds the farm through two **read-only** folders (the personalization agent, which owns

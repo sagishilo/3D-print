@@ -6,12 +6,15 @@ import { computed, ref } from 'vue'
 import Icon from '@/components/ui/Icon.vue'
 import StatusPill from '@/components/ui/StatusPill.vue'
 import { command, errorText, printerCommand } from '@/lib/api'
-import { duration, pct, temp, title } from '@/lib/format'
+import { duration, pct, temp } from '@/lib/format'
 import type { Printer } from '@/lib/types'
 import { vCan } from '@/directives/can'
 import { useConfirm } from '@/stores/confirm'
-import { displayStatus, STATUS_TONE } from '@/stores/printers'
+import { displayStatus, STATUS_TONE, statusLabel } from '@/stores/printers'
 import { useToasts } from '@/stores/toasts'
+
+import ModeBadge from '@/components/fleet/ModeBadge.vue'
+import { t } from '@/i18n'
 
 import CameraView from './CameraView.vue'
 
@@ -30,6 +33,8 @@ const progress = computed(() => Math.round((s.value?.progress ?? 0) * 100))
 const running = computed(() => ['printing', 'heating', 'paused'].includes(status.value))
 const needsClearing = computed(() => props.printer.online && !props.printer.bed_clear && ['idle', 'finished', 'failed'].includes(status.value))
 const sub = computed(() => {
+  if (status.value === 'app') return t('printerMode.inApp')
+  if (!props.printer.online && props.printer.link_problem) return t('printerMode.problem')
   if (status.value === 'calibrating') return `Calibrating · ${s.value?.hardware?.stage ?? props.printer.calibration?.routine.replaceAll('_', ' ') ?? 'routine'}`
   if (s.value?.plate_id) return s.value.plate_id
   if (needsClearing.value) return 'Plate done: clear the bed'
@@ -82,7 +87,7 @@ async function bedCleared() {
     <div class="body">
       <div class="row">
         <span class="name">{{ printer.id }}</span>
-        <StatusPill :tone="STATUS_TONE[status]" :label="title(status)" />
+        <span class="pills"><ModeBadge :printer="printer" /><StatusPill :tone="STATUS_TONE[status]" :label="statusLabel(status)" /></span>
       </div>
       <span class="sub" :class="{ warn: needsClearing }">
         {{ sub }} · {{ printer.material }} {{ printer.color }}{{ printer.model ? ` · ${printer.model.toUpperCase()}` : '' }}
@@ -167,6 +172,11 @@ async function bedCleared() {
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+.pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 .row {
   display: flex;

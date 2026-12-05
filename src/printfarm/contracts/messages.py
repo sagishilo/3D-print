@@ -1609,6 +1609,35 @@ class SetPrinterPolicy(Command):
     changed_by: str = ""
 
 
+class SetPrinterMode(Command):
+    """Who controls a printer (Printer Fleet): ``farm`` (LAN Only Mode on: the farm schedules, watches and prints) or
+    ``cloud`` (LAN Only Mode off: the Bambu Handy app / Bambu Cloud; the farm sends nothing and reports no faults).
+    The switch on the printer's own screen is the person's; this records it so the farm acts accordingly."""
+
+    subject: ClassVar[str] = "cmd.fleet.printer_mode"
+    printer_id: str = Field(pattern=PRINTER_ID_PATTERN)
+    mode: Literal["farm", "cloud"]
+    changed_by: str = ""
+
+
+class PrinterModeChanged(Event):
+    subject: ClassVar[str] = "evt.fleet.printer.mode_changed"
+    printer_id: str
+    mode: str                              # farm | cloud
+    by: str
+
+
+class PrinterLinkProblem(Event):
+    """A printer in Farm mode does not connect: what telemetry saw and what to check (telemetry/link.py). Sent on the
+    first failure, when the hint changes, and at most every few minutes; a successful connection clears it."""
+
+    subject: ClassVar[str] = "evt.printer.link.problem"
+    printer_id: str
+    hint: str
+    stage: str = ""
+    error: str = ""
+
+
 class PrinterPolicyChanged(Event):
     subject: ClassVar[str] = "evt.fleet.printer.policy_changed"
     printer_id: str

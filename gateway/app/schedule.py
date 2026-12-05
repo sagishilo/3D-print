@@ -77,6 +77,8 @@ async def maintenance_rows(db, now: datetime, printer_id: str | None = None) -> 
 def why_not(p: dict, blocked: set[str]) -> str:
     """Why a printer takes no new plate now (a code the dashboard translates); "" = it can. "bed": planned as if
     someone clears it now."""
+    if p.get("op_mode") == "cloud":
+        return "cloud"                    # Bambu App (Cloud): the farm sends it nothing until it is back in Farm mode
     if not p["online"]:
         return "offline"
     if p["calibrating"]:
@@ -165,7 +167,7 @@ async def snapshot(request: Request) -> dict:
     db, bus, now = request.app.state.db, request.app.state.bus, datetime.now(UTC)
     printers = await db.fetchall(
         "SELECT printer_id, material, color, bed_w, bed_d, online, busy, bed_clear, calibrating, auto_eject, "
-        "plate_stack, plates_left, model, max_z, ams_slots, loaded, simulated FROM fleet.printers ORDER BY printer_id")
+        "plate_stack, plates_left, model, max_z, ams_slots, loaded, simulated, op_mode FROM fleet.printers ORDER BY printer_id")
     jobs = await db.fetchall("SELECT * FROM fleet.jobs WHERE status = 'queued' ORDER BY created_at LIMIT 500")
     running = await db.fetchall(
         "SELECT p.plate_id, p.printer_id, p.status, p.started_at, p.est_minutes, j.job_id FROM fleet.plates p "

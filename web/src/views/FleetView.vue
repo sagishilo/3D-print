@@ -18,6 +18,7 @@ import { useConfirm } from '@/stores/confirm'
 import { useLive } from '@/stores/live'
 import { type DisplayStatus, displayStatus, STATUS_TONE, usePrinters } from '@/stores/printers'
 import { useToasts } from '@/stores/toasts'
+import { t } from '@/i18n'
 import { vCan } from '@/directives/can'
 
 const route = useRoute()
@@ -29,7 +30,7 @@ const confirm = useConfirm()
 const toasts = useToasts()
 
 // ---------------------------------------------------------------- filters and selection
-const ORDER: DisplayStatus[] = ['printing', 'heating', 'paused', 'calibrating', 'failed', 'finished', 'idle', 'offline']
+const ORDER: DisplayStatus[] = ['printing', 'heating', 'paused', 'calibrating', 'failed', 'finished', 'idle', 'offline', 'app']
 const filter = ref<DisplayStatus | 'all'>('all')
 const counts = computed(() => ORDER.filter((s) => printers.counts[s]).map((s) => ({ s, n: printers.counts[s], tone: STATUS_TONE[s] })))
 const shown = computed(() => printers.list.filter((p) => filter.value === 'all' || displayStatus(p) === filter.value))
@@ -145,7 +146,7 @@ async function batch(action: BatchAction) {
         :aria-pressed="filter === c.s"
         @click="filter = filter === c.s ? 'all' : c.s"
       >
-        <span class="dot" aria-hidden="true" />{{ c.n }} {{ c.s }}
+        <span class="dot" aria-hidden="true" />{{ c.s === 'app' ? t('printerMode.count', { n: c.n }) : `${c.n} ${c.s}` }}
       </button>
     </div>
     <button type="button" class="btn btn-sm" :disabled="!shown.length" @click="selectAll">

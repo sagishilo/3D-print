@@ -129,6 +129,12 @@ class PrinterAdapter(ABC):
             except Exception as exc:  # noqa: BLE001 - any transport failure -> reconnect
                 stage = getattr(self, "stage", "")
                 log.warning("%s: connection lost%s: %r", self.cfg.id, f" while {stage}" if stage else "", exc)
+                problem = getattr(self, "on_problem", None)      # telemetry turns it into a hint for the dashboard
+                if problem is not None:
+                    try:
+                        await problem(stage, repr(exc))
+                    except Exception:  # noqa: BLE001 - reporting must never stop reconnecting
+                        log.exception("%s: problem report failed", self.cfg.id)
             if self.online:
                 self.online = False
                 await self.on_connection(False)

@@ -76,7 +76,7 @@ IN_NICHE = "(p.niche = %s OR EXISTS (SELECT 1 FROM catalog.product_tags t WHERE 
 # ------------------------------------------------------------ can it print now (Catalog: Print, and its status line)
 
 PRINTERS_NOW_SQL = ("SELECT printer_id, material, color, bed_w, bed_d, online, busy, bed_clear, calibrating, auto_eject, "
-                    "plates_left, model, max_z, ams_slots, loaded, simulated FROM fleet.printers ORDER BY printer_id")
+                    "plates_left, model, max_z, ams_slots, loaded, simulated, op_mode FROM fleet.printers ORDER BY printer_id")
 # The open job of each SKU (newest first): what Print started, and where it is.
 JOBS_NOW_SQL = ("SELECT DISTINCT ON (j.product_type) j.product_type AS sku, j.order_id, j.status, pl.printer_id, "
                 "pl.started_at FROM fleet.jobs j LEFT JOIN fleet.plates pl ON pl.plate_id = j.plate_id "

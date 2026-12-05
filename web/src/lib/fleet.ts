@@ -3,7 +3,8 @@
 import type { Printer, PrinterHardware, PrinterStatus, Severity } from './types'
 
 /** What a tile shows: the printer's status, plus "heating" (printing at 0 % while far from the targets). */
-export type DisplayStatus = PrinterStatus | 'heating'
+/** "app": in Bambu App (Cloud) mode, so not connected by choice (not a fault). */
+export type DisplayStatus = PrinterStatus | 'heating' | 'app'
 
 export type BatchAction = 'pause' | 'resume' | 'cancel' | 'clear_bed' | 'home'
 
@@ -24,6 +25,7 @@ export const BATCH_LABEL: Record<BatchAction, string> = {
 /** Why ``action`` does not apply to a printer in this state (null = it applies). */
 export function batchRefusal(action: BatchAction, p: Printer, status: DisplayStatus): string | null {
   if (status === 'offline') return 'offline'
+  if (status === 'app') return 'in Bambu App mode'
   switch (action) {
     case 'pause':
       return status === 'printing' || status === 'heating' ? null : `not printing (${status})`

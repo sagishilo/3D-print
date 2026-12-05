@@ -95,7 +95,14 @@ export interface Printer {
   state: PrinterState | null
   camera: boolean
   calibration?: RunningCalibration | null
+  op_mode?: PrinterMode            // farm: the farm drives it over LAN; cloud: Bambu App mode, the farm leaves it alone
+  mode_changed_at?: string | null
+  mode_changed_by?: string | null
+  link_problem?: string | null     // Farm mode, not connecting: what to check (telemetry/link.py)
+  link_problem_at?: string | null
 }
+
+export type PrinterMode = 'farm' | 'cloud'
 
 export interface Routine {
   key: string

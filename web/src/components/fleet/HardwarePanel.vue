@@ -5,6 +5,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import StatusPill from '@/components/ui/StatusPill.vue'
+import ModeBadge from './ModeBadge.vue'
 import { fanRows, humanize, wifiQuality } from '@/lib/fleet'
 import { temp } from '@/lib/format'
 import type { AmsUnit, Printer } from '@/lib/types'
@@ -25,6 +26,7 @@ function amsMeta(unit: AmsUnit): string {
 
 <template>
   <div class="hardware">
+    <p v-if="printer.vendor === 'bambu'" class="mode-line" data-testid="hw-mode">{{ t('printerMode.title') }}: <ModeBadge :printer="printer" /></p>
     <p v-if="!hw" class="empty">{{ printer.id }} has not reported hardware details yet{{ printer.online ? '' : ' (offline)' }}.</p>
     <template v-else>
       <div class="cards">
@@ -140,6 +142,12 @@ function amsMeta(unit: AmsUnit): string {
 </template>
 
 <style scoped>
+.mode-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
 .hardware {
   display: flex;
   flex-direction: column;

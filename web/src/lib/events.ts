@@ -175,6 +175,10 @@ export function describe(env: Envelope): Described {
     }
     case 'fleet.printer.policy_changed':
       return out(`${d.printer_id}: plate swap ${d.auto_eject ? `on · ${d.plates_left}/${d.plate_stack} plates` : 'off'} (${d.by})`, 'idle', 'printer')
+    case 'fleet.printer.mode_changed':
+      return out(t('printerMode.switched', { printer: d.printer_id, mode: t(d.mode === 'cloud' ? 'printerMode.cloud' : 'printerMode.farm') }) + ` (${d.by})`, 'idle', 'printer')
+    case 'printer.link.problem':
+      return out(`${d.printer_id}: ${d.hint}`, 'warn', 'printer')
     case 'fleet.plate_stack.empty':
       return out(`${d.printer_id} used its last plate: refill the stack and clear the bed`, 'warn', 'printer')
     case 'fleet.maintenance.due':

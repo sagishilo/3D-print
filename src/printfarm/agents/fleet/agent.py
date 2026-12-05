@@ -38,9 +38,12 @@ from printfarm.contracts.messages import (
     PlateStackEmpty,
     PrinterConnectivity,
     PrinterFilamentChanged,
+    PrinterLinkProblem,
+    PrinterModeChanged,
     PrinterPolicyChanged,
     PrintFinished,
     PrintStarted,
+    SetPrinterMode,
     SetPrinterPolicy,
     StartPrint,
     UpsertMaintenanceTask,
@@ -203,6 +206,28 @@ class FleetAgent(Agent):
                                                    by=cmd.changed_by or "operator"), cause=env)
         self._kick.set()
 
+    @on("cmd.fleet.printer_mode")
+    async def printer_mode(self, env, cmd: SetPrinterMode, conn):
+        """Farm (LAN) or Bambu App (Cloud). Cloud: no new plates go to it (schedule() takes farm printers only);
+        telemetry stops connecting. Farm: telemetry reconnects; the printer gets plates once it is online again."""
+        by = cmd.changed_by or "operator"
+        row = await (await conn.execute(
+            "UPDATE fleet.printers SET op_mode = %s, mode_changed_at = now(), mode_changed_by = %s, link_problem = NULL, "
+            "link_problem_at = NULL, updated_at = now() WHERE printer_id = %s RETURNING printer_id",
+            (cmd.mode, by, cmd.printer_id))).fetchone()
+        if row is None:
+            self.log.warning("mode for unknown printer %s ignored", cmd.printer_id)
+            return
+        self.log.info("printer %s now in %s mode (%s)", cmd.printer_id, "Farm (LAN)" if cmd.mode == "farm" else
+                      "Bambu App (Cloud)", by)
+        await self.emit(conn, PrinterModeChanged(printer_id=cmd.printer_id, mode=cmd.mode, by=by), cause=env)
+        self._kick.set()
+
+    @on("evt.printer.link.problem")
+    async def link_problem(self, env, ev: PrinterLinkProblem, conn):
+        await conn.execute("UPDATE fleet.printers SET link_problem = %s, link_problem_at = now() "
+                           "WHERE printer_id = %s AND op_mode = 'farm'", (ev.hint[:400], ev.printer_id))
+
     @on("cmd.fleet.maintenance_task")
     async def maintenance_task(self, env, cmd: UpsertMaintenanceTask, conn):
         p = await (await conn.execute("SELECT print_seconds_total, plates_total FROM fleet.printers WHERE printer_id = %s",
@@ -251,8 +276,10 @@ class FleetAgent(Agent):
     @on("evt.printer.connection.changed", from_start=True)
     async def connectivity(self, env, ev: PrinterConnectivity, conn):
         await conn.execute(
-            "UPDATE fleet.printers SET online = %s, updated_at = now() WHERE printer_id = %s", (ev.online, ev.printer_id)
-        )
+            "UPDATE fleet.printers SET online = %s, updated_at = now(), "
+            "link_problem = CASE WHEN %s THEN NULL ELSE link_problem END, "
+            "link_problem_at = CASE WHEN %s THEN NULL ELSE link_problem_at END WHERE printer_id = %s",
+            (ev.online, ev.online, ev.online, ev.printer_id))
         self._kick.set()
 
     @on("evt.printer.filament.changed")
@@ -439,7 +466,7 @@ class FleetAgent(Agent):
             printers = await (
                 await conn.execute(
                     "SELECT * FROM fleet.printers WHERE online AND NOT busy AND bed_clear AND NOT calibrating "
-                    "ORDER BY printer_id FOR UPDATE SKIP LOCKED"
+                    "AND op_mode = 'farm' ORDER BY printer_id FOR UPDATE SKIP LOCKED"
                 )
             ).fetchall()
             for p in printers:

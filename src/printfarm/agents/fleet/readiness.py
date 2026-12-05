@@ -24,6 +24,7 @@ AVAILABILITY = {
     "calibrating": "it is calibrating",
     "maintenance": "overdue maintenance blocks it",
     "busy": "it is printing: it starts after the current plate",
+    "cloud": "it is in Bambu App mode: switch it back to Farm (LAN) in Printer Fleet",
 }
 
 

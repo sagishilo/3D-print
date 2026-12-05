@@ -14,11 +14,13 @@ import { dateTime, duration, title } from '@/lib/format'
 import { en } from '@/i18n/en'
 import type { PrinterDetail } from '@/lib/types'
 import { useLive } from '@/stores/live'
-import { displayStatus, STATUS_TONE, usePrinters } from '@/stores/printers'
+import { displayStatus, STATUS_TONE, statusLabel, usePrinters } from '@/stores/printers'
 
 import CalibrationPanel from './CalibrationPanel.vue'
 import HardwarePanel from './HardwarePanel.vue'
 import MaintenancePanel from './MaintenancePanel.vue'
+import ModeBadge from './ModeBadge.vue'
+import PrinterModeCard from './PrinterModeCard.vue'
 
 const props = defineProps<{ printerId: string }>()
 const { t } = useI18n()
@@ -98,7 +100,8 @@ function took(start: string, end: string | null): string {
       <header class="head">
         <div class="title">
           <h2>{{ printerId }}</h2>
-          <StatusPill v-if="printer" :tone="STATUS_TONE[status]" :label="title(status)" />
+          <StatusPill v-if="printer" :tone="STATUS_TONE[status]" :label="statusLabel(status)" />
+          <ModeBadge v-if="printer" :printer="printer" />
           <span v-if="printer" class="chip">{{ printer.protocol }}</span>
           <span v-if="printer?.model" class="chip">{{ printer.model.toUpperCase() }}</span>
           <span v-if="printer?.simulated" class="chip warn">SIM</span>
@@ -110,6 +113,7 @@ function took(start: string, end: string | null): string {
       <TabBar v-model="tab" :tabs="TABS" :label="`${printerId} details`" />
 
       <template v-if="printer && tab === 'overview'">
+        <PrinterModeCard :printer="printer" />
         <CameraView :printer-id="printer.id" :available="printer.camera" :protocol="printer.protocol" :simulated="printer.simulated" :height="300" />
         <div class="facts">
           <div><span>Bed</span><b class="mono">{{ printer.bed_mm[0] }} × {{ printer.bed_mm[1] }}{{ printer.max_z_mm ? ` × ${printer.max_z_mm}` : '' }} mm</b></div>

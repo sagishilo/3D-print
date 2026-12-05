@@ -3,9 +3,9 @@
 import { RouterLink } from 'vue-router'
 
 import StatusPill from '@/components/ui/StatusPill.vue'
-import { ago, title } from '@/lib/format'
+import { ago } from '@/lib/format'
 import { useLive } from '@/stores/live'
-import { displayStatus, STATUS_TONE, usePrinters } from '@/stores/printers'
+import { displayStatus, STATUS_TONE, statusLabel, usePrinters } from '@/stores/printers'
 
 const printers = usePrinters()
 const live = useLive()
@@ -40,7 +40,7 @@ function lastSeen(at: string | undefined): string {
               <span class="detail">{{ p.model ? p.model.toUpperCase() : p.vendor }} · {{ p.protocol }}</span>
             </td>
             <td><StatusPill :tone="p.online ? 'ok' : 'danger'" :label="p.online ? 'Online' : 'Offline'" /></td>
-            <td><StatusPill :tone="STATUS_TONE[displayStatus(p)]" :label="title(displayStatus(p))" /></td>
+            <td><StatusPill :tone="STATUS_TONE[displayStatus(p)]" :label="statusLabel(displayStatus(p))" /></td>
             <td>{{ p.camera ? 'Yes' : 'None' }}</td>
             <td class="num">{{ lastSeen(p.state?.observed_at) }}</td>
           </tr>

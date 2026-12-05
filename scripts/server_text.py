@@ -19,7 +19,7 @@ SOURCES = [
     "gateway/app/today.py", "gateway/app/schedule.py", "gateway/app/orders.py",
     "src/printfarm/agents/integrations/alerts.py", "src/printfarm/agents/integrations/stores.py",
     "src/printfarm/agents/integrations/couriers.py", "src/printfarm/agents/integrations/agent.py",
-    "src/printfarm/agents/fleet/policy.py", "src/printfarm/agents/fleet/readiness.py",
+    "src/printfarm/agents/fleet/policy.py", "src/printfarm/agents/fleet/readiness.py", "src/printfarm/agents/telemetry/link.py",
     "src/printfarm/agents/fleet/maintenance.py",
     # W2-D: settings labels and help, connector settings, inventory alerts, trend suggestions, health, saga refusals
     "src/printfarm/contracts/config_keys.py", "src/printfarm/agents/integrations/shopify.py",

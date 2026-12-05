@@ -23,6 +23,7 @@ one at a time and never while a plate is being started. Each request ends in evt
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import os
 import time
 from pathlib import Path
@@ -33,6 +34,7 @@ from psycopg.types.json import Jsonb
 from printfarm.agents.base import Agent, on
 from printfarm.agents.telemetry.adapters import CalibrationError, PrinterAdapter, make_adapter
 from printfarm.agents.telemetry.detectors import DetectorSet, Finding
+from printfarm.agents.telemetry.link import link_hint
 from printfarm.agents.telemetry.lost import LostPrintWatch
 from printfarm.agents.telemetry.platefiles import PlateFileError, check_fits, resolve_plate_file
 from printfarm.agents.telemetry.safety import PauseOutcome, pause_and_verify
@@ -57,6 +59,8 @@ from printfarm.contracts.messages import (
     PlateUploaded,
     PrinterConnectivity,
     PrinterFilamentChanged,
+    PrinterLinkProblem,
+    PrinterModeChanged,
     PrinterState,
     PrinterStatus,
     PrintFinished,
@@ -104,6 +108,9 @@ def calibration_refusal(cmd: CalibratePrinter, *, vendor: str | None, online: bo
     return busy
 
 
+LINK_PROBLEM_EVERY_S = 300      # the same connection hint again at most this often
+
+
 class TelemetryAgent(Agent):
     name = "telemetry"
 
@@ -117,6 +124,11 @@ class TelemetryAgent(Agent):
         self._starting: dict[tuple[str, str], asyncio.Task] = {}
         self._calibrating: dict[str, str] = {}          # printer -> calibration id in flight
         self._filament: dict[str, tuple] = {}            # printer -> the last filament snapshot sent
+        self._runs: dict[str, asyncio.Task] = {}          # printer -> its adapter's task (none in Bambu App mode)
+        self._problem: dict[str, tuple[str, float]] = {}  # printer -> (last hint sent, when)
+        async with self.db.tx() as conn:
+            self.modes = {r["printer_id"]: r["op_mode"] for r in await (await conn.execute(
+                "SELECT printer_id, op_mode FROM telemetry.printer_modes")).fetchall()}
         # open sessions before any printer reports (adapters start below)
         self.lost = LostPrintWatch()
         async with self.db.tx() as conn:
@@ -128,14 +140,12 @@ class TelemetryAgent(Agent):
         for cfg in self.fleet.printers:
             await self.emit_now(PrinterConnectivity(printer_id=cfg.id, online=False))
         for cfg in self.fleet.printers:
-            pid = cfg.id
-            self.detectors[pid] = DetectorSet()
-            self.adapters[pid] = make_adapter(
-                cfg,
-                on_state=lambda s, pid=pid: self._on_state(pid, s),
-                on_connection=lambda up, pid=pid: self._on_connection(pid, up),
-            )
-            self.spawn(self.adapters[pid].run())
+            self.detectors[cfg.id] = DetectorSet()
+            self._make_adapter(cfg)
+            if self.modes.get(cfg.id, "farm") == "farm":
+                self._start_adapter(cfg.id)
+            else:
+                self.log.info("printer %s is in Bambu App (Cloud) mode: not connecting", cfg.id)
         await self._resume_open_starts()
         await self._close_interrupted_calibrations()
         self.watch = Watch()
@@ -143,10 +153,69 @@ class TelemetryAgent(Agent):
         if self.scorer is not None:
             self.spawn(self._vision_loop())
 
+    # ------------------------------------------------------------ Farm (LAN) / Bambu App (Cloud)
+
+    def _make_adapter(self, cfg) -> PrinterAdapter:
+        pid = cfg.id
+        adapter = make_adapter(cfg, on_state=lambda s, pid=pid: self._on_state(pid, s),
+                               on_connection=lambda up, pid=pid: self._on_connection(pid, up))
+        adapter.on_problem = lambda stage, err, pid=pid: self._on_problem(pid, stage, err)
+        self.adapters[pid] = adapter
+        return adapter
+
+    def _start_adapter(self, pid: str) -> None:
+        task = self._runs.get(pid)
+        if task is None or task.done():
+            self._runs[pid] = self.spawn(self.adapters[pid].run())
+
+    async def _stop_adapter(self, pid: str) -> None:
+        task = self._runs.pop(pid, None)
+        if task is not None and not task.done():
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await task
+        cfg = self.cfgs.get(pid)
+        if cfg is not None:
+            self._make_adapter(cfg)              # a fresh one for the next Farm session (no stale state)
+
+    @on("evt.fleet.printer.mode_changed", from_start=True)
+    async def mode_changed(self, env, ev: PrinterModeChanged, conn):
+        """Bambu App (Cloud): stop connecting (LAN Only Mode off closes 8883/990: retrying would only raise false
+        timeouts). Farm (LAN): connect again at once; the printer reports online, and the scheduler takes it back."""
+        await conn.execute("INSERT INTO telemetry.printer_modes (printer_id, op_mode) VALUES (%s, %s) ON CONFLICT "
+                           "(printer_id) DO UPDATE SET op_mode = EXCLUDED.op_mode, updated_at = now()",
+                           (ev.printer_id, ev.mode))
+        self.modes[ev.printer_id] = ev.mode
+        task = self._runs.get(ev.printer_id)
+        running = task is not None and not task.done()
+        if ev.printer_id not in self.cfgs or (ev.mode == "cloud") == (not running):
+            return                                       # already as wanted (also when the history is replayed)
+        self._problem.pop(ev.printer_id, None)
+        if ev.mode == "cloud":
+            await self._stop_adapter(ev.printer_id)
+            await self.emit(conn, PrinterConnectivity(printer_id=ev.printer_id, online=False), cause=env)
+            self.log.info("printer %s: Bambu App (Cloud) mode, the farm stops connecting", ev.printer_id)
+        else:
+            self.after_commit(lambda pid=ev.printer_id: self._start_adapter(pid))
+            self.log.info("printer %s: Farm (LAN) mode, connecting", ev.printer_id)
+
+    async def _on_problem(self, pid: str, stage: str, error: str) -> None:
+        if self.modes.get(pid, "farm") != "farm":
+            return
+        hint = link_hint(stage, error)
+        last = self._problem.get(pid)
+        now = time.monotonic()
+        if last and last[0] == hint and now - last[1] < LINK_PROBLEM_EVERY_S:
+            return
+        self._problem[pid] = (hint, now)
+        await self.emit_now(PrinterLinkProblem(printer_id=pid, hint=hint, stage=stage[:120], error=error[:300]))
+
     # ------------------------------------------------------------ device callbacks
 
     async def _on_connection(self, pid: str, online: bool) -> None:
         self.log.info("printer %s %s", pid, "online" if online else "OFFLINE")
+        if online:
+            self._problem.pop(pid, None)
         await self.emit_now(PrinterConnectivity(printer_id=pid, online=online))
 
     async def _on_state(self, pid: str, s: PrinterState) -> None:

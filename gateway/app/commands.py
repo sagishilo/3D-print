@@ -63,6 +63,7 @@ from printfarm.contracts.messages import (
     SetBom,
     SetCatalogProductActive,
     SetConfig,
+    SetPrinterMode,
     SetPrinterPolicy,
     SetReorderRule,
     SetStockRule,
@@ -185,6 +186,7 @@ COMMANDS: dict[str, CommandSpec] = {
     # Production (W2-C): the queue, plate swap, maintenance, camera suspicions
     "jobs.control": CommandSpec(ControlJob, "changed_by"),
     "printers.policy": CommandSpec(SetPrinterPolicy, "changed_by"),
+    "printers.mode": CommandSpec(SetPrinterMode, "changed_by"),
     "maintenance.done": CommandSpec(MarkMaintenanceDone, "done_by"),
     "maintenance.task": CommandSpec(UpsertMaintenanceTask, "changed_by", min_role="owner"),
     "printers.dismiss_suspicion": CommandSpec(DismissSuspicion, "dismissed_by"),
