@@ -637,36 +637,37 @@ class TelemetryAgent(Agent):
             await self._finish_failed(conn, cmd.printer_id, cmd.plate_id, reason, cause=env)
             return
         cur = await conn.execute(
-            "INSERT INTO telemetry.plate_starts (printer_id, plate_id, artifact_uris, status) VALUES (%s, %s, %s, 'queued') "
-            "ON CONFLICT DO NOTHING",
-            (cmd.printer_id, cmd.plate_id, Jsonb(list(cmd.artifact_uris))),
+            "INSERT INTO telemetry.plate_starts (printer_id, plate_id, artifact_uris, status, color) "
+            "VALUES (%s, %s, %s, 'queued', %s) ON CONFLICT DO NOTHING",
+            (cmd.printer_id, cmd.plate_id, Jsonb(list(cmd.artifact_uris)), cmd.color),
         )
         if cur.rowcount:  # a redelivered command finds the row and leaves the running start alone
-            self.after_commit(lambda: self._spawn_start(cmd.printer_id, cmd.plate_id, list(cmd.artifact_uris)))
+            self.after_commit(lambda: self._spawn_start(cmd.printer_id, cmd.plate_id, list(cmd.artifact_uris), cmd.color))
 
     async def _resume_open_starts(self) -> None:
         async with self.db.tx() as conn:
             rows = await (await conn.execute(
-                "SELECT printer_id, plate_id, artifact_uris FROM telemetry.plate_starts "
+                "SELECT printer_id, plate_id, artifact_uris, color FROM telemetry.plate_starts "
                 "WHERE status IN ('queued', 'uploading', 'starting')")).fetchall()
         for r in rows:
             self.log.warning("resuming the start of plate %s on %s (agent restarted)", r["plate_id"], r["printer_id"])
-            self._spawn_start(r["printer_id"], r["plate_id"], list(r["artifact_uris"]))
+            self._spawn_start(r["printer_id"], r["plate_id"], list(r["artifact_uris"]), r["color"] or "")
 
-    def _spawn_start(self, pid: str, plate_id: str, artifact_uris: list[str]) -> None:
+    def _spawn_start(self, pid: str, plate_id: str, artifact_uris: list[str], color: str = "") -> None:
         key = (pid, plate_id)
         if key in self._starting and not self._starting[key].done():
             return
-        self._starting[key] = self.spawn(self._run_start(pid, plate_id, artifact_uris))
+        self._starting[key] = self.spawn(self._run_start(pid, plate_id, artifact_uris, color))
         self._starting[key].add_done_callback(lambda _t, key=key: self._starting.pop(key, None))
 
-    async def _run_start(self, pid: str, plate_id: str, artifact_uris: list[str]) -> None:
+    async def _run_start(self, pid: str, plate_id: str, artifact_uris: list[str], color: str = "") -> None:
         adapter, cfg = self.adapters.get(pid), self.cfgs.get(pid)
         try:
             if adapter is None or cfg is None:
                 raise StartFailed("unknown printer")
             plate = await asyncio.to_thread(resolve_plate_file, plate_id, artifact_uris, vendor=adapter.vendor,
                                             simulated=cfg.simulated, out_dir=Path(self.settings.artifact_dir))
+            plate = dataclasses.replace(plate, color=color)
             check_fits(plate, printer_model=cfg.model, max_z=cfg.max_z_mm, ams_slots=cfg.ams_slots)
             if not await self._wait_for(lambda: adapter.online, ONLINE_WAIT_S):
                 raise StartFailed(f"printer offline for {ONLINE_WAIT_S:.0f} s")

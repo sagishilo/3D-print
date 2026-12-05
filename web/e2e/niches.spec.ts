@@ -58,6 +58,7 @@ test('the owner adds a niche with its QC checklist', async ({ page }) => {
 test('a product goes into the niche, tagged with a second one', async ({ page }) => {
   test.setTimeout(90_000)
   await signIn(page, '/catalog')
+  await page.getByTestId('add-model').click()
   await page.getByTestId('import-3mf').click()
   const dialog = page.getByTestId('product-dialog')
   await dialog.getByTestId('file').setInputFiles(fileURLToPath(new URL('./fixtures/slab-easel.3mf', import.meta.url)))
@@ -106,6 +107,7 @@ test('the top bar focuses Catalog, Orders and Finance on one niche, and Show all
 
 test('products move to another niche in bulk, and the niche is archived', async ({ page }) => {
   await signIn(page, '/catalog')
+  await page.getByTestId('catalog-more').click()
   await page.getByTestId('assign-niche').click()
   const dialog = page.getByTestId('assign-niche-dialog')
   await dialog.getByTestId('assign-target').selectOption('home')

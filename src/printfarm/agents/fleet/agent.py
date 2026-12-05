@@ -522,7 +522,8 @@ class FleetAgent(Agent):
                 await self.emit(
                     conn,
                     StartPrint(printer_id=p["printer_id"], plate_id=plate_id,
-                               artifact_uris=[by_id[j]["artifact_uri"] for j in job_ids]),
+                               artifact_uris=[by_id[j]["artifact_uri"] for j in job_ids],
+                               material=pick.material, color=pick.color),
                     correlationid=plate_id,
                 )
                 self.log.info("plate %s -> %s: %d job(s) (%s)", plate_id, p["printer_id"], len(job_ids),

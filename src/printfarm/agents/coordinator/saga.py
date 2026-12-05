@@ -4,7 +4,10 @@ No I/O here, so every transition is unit-testable. The coordinator agent loads t
 persists the result together with the outgoing commands in one transaction.
 
 An order has line items; each item has ``quantity`` units and each unit is printed as its own job
-(``<order>-i<item>-u<unit>-a<attempt>``). Stages, as on the dashboard's board (contracts/orders.py):
+(``<order>-i<item>-u<unit>-a<attempt>``), except a catalog product with prepared plates (ModelReady.plates): one print
+of a plate makes several pieces, so its units are grouped onto plates, the fewest prints first, then the fewest spare
+pieces (``plan_plates``); the job takes its first unit's id, and the spares go to the shelf when the order passes QC.
+Stages, as on the dashboard's board (contracts/orders.py):
 
     LEAD --AdvanceOrder--> RECEIVED --AdvanceOrder | auto--> PERSONALIZING (GenerateNameplate per item)
     PERSONALIZING --all ModelReady, then AdvanceOrder | auto--> SCHEDULING (EnqueueJob per unit)
@@ -56,6 +59,7 @@ from printfarm.contracts.messages import (
 )
 from printfarm.contracts.orders import OrderLine, price_order, product_type
 from printfarm.contracts.stock import take_from_stock
+from printfarm.plates import plan_plates
 
 MAX_PRINT_ATTEMPTS = 2      # per unit, between two operator retries
 MAX_QC_ROUNDS = 3           # failed QC checks of one order before a person must look
@@ -206,9 +210,10 @@ def _enqueue(ctx: dict, unit_key: str) -> EnqueueJob:
     iid, unit = unit_key.split(".")
     item, u, oid = ctx["items"][iid], ctx["units"][unit_key], ctx["order"]["order_id"]
     u["status"] = "queued"
+    u["job"] = job_id(oid, iid, unit, u["attempt"])
     model = item["model"]
     return EnqueueJob(
-        job_id=job_id(oid, iid, unit, u["attempt"]), order_id=oid, artifact_uri=model["artifact_uri"],
+        job_id=u["job"], order_id=oid, artifact_uri=model["artifact_uri"],
         material=item["material"], color=item["color"], footprint_mm=tuple(model["footprint_mm"]),
         est_grams=model["est_grams"], est_minutes=model["est_minutes"], due_by=ctx["order"].get("due_by"),
         product_type=product_type(item["product"], item.get("sku", "")), whole_plate=bool(model.get("sliced")),
@@ -217,8 +222,44 @@ def _enqueue(ctx: dict, unit_key: str) -> EnqueueJob:
     )
 
 
+def _enqueue_plate(ctx: dict, keys: list[str], plate: dict) -> EnqueueJob:
+    """One print of a prepared plate for ``keys`` (units of one item); pieces beyond them are spares."""
+    lead = keys[0]
+    iid, unit = lead.split(".")
+    item, oid = ctx["items"][iid], ctx["order"]["order_id"]
+    jid = job_id(oid, iid, unit, ctx["units"][lead]["attempt"])
+    for k in keys:
+        ctx["units"][k].update(status="queued", job=jid)
+    ctx.setdefault("plates", {})[jid] = {"item": iid, "units": keys, "pieces": plate["pieces"]}
+    return EnqueueJob(
+        job_id=jid, order_id=oid, artifact_uri=plate["artifact_uri"], material=item["material"], color=item["color"],
+        footprint_mm=tuple(plate["footprint_mm"]), est_grams=plate["est_grams"], est_minutes=plate["est_minutes"],
+        due_by=ctx["order"].get("due_by"), product_type=product_type(item["product"], item.get("sku", "")),
+        whole_plate=True, printer_model=plate.get("printer_model"), filament_count=plate.get("filament_count") or 1,
+        max_z_mm=plate.get("max_z_mm"), pieces=plate["pieces"], units=len(keys))
+
+
+def _jobs(ctx: dict, keys: list[str]) -> list[EnqueueJob]:
+    """The jobs for these units: grouped onto prepared plates where the item has them, else one job per unit."""
+    out: list[EnqueueJob] = []
+    by_item: dict[str, list[str]] = {}
+    for k in keys:
+        by_item.setdefault(k.split(".")[0], []).append(k)
+    for iid, ks in by_item.items():
+        item = ctx["items"][iid]
+        plates = (item.get("model") or {}).get("plates") or []
+        if item["product"] != "catalog" or not plates:
+            out.extend(_enqueue(ctx, k) for k in ks)
+            continue
+        i = 0
+        for plate, take in plan_plates(len(ks), plates, item.get("per_plate")):
+            out.append(_enqueue_plate(ctx, ks[i:i + take], plate))
+            i += take
+    return out
+
+
 def _schedule(ctx: dict, units: list[str], by: str) -> Decision:
-    return Decision(State.SCHEDULING, ctx, [_enqueue(ctx, k) for k in units], by=by)
+    return Decision(State.SCHEDULING, ctx, _jobs(ctx, units), by=by)
 
 
 def _models_ready(state: State, ctx: dict, sw: Switches, by: str) -> Decision:
@@ -238,14 +279,37 @@ def _reject(state: State, ctx: dict, to: str, reason: str, by: str) -> Decision:
                                                    reason=reason, requested_by=by)], by=by)
 
 
-def _unit_of(ctx: dict, jid: str) -> str | None:
-    """Map a job id back to its unit, ignoring jobs of superseded attempts."""
-    oid = ctx["order"]["order_id"]
+def _units_of(ctx: dict, jid: str) -> list[str]:
+    """The units a job prints (several on a prepared plate), ignoring jobs of superseded attempts."""
+    keys = [k for k, u in ctx["units"].items() if u.get("job") == jid]
+    if keys:
+        return keys
+    oid = ctx["order"]["order_id"]                   # an order queued before jobs were recorded on their units
     for key, u in ctx["units"].items():
         iid, unit = key.split(".")
-        if jid == job_id(oid, iid, unit, u["attempt"]):
-            return key
-    return None
+        if "job" not in u and jid == job_id(oid, iid, unit, u["attempt"]):
+            return [key]
+    return []
+
+
+def _spares(ctx: dict, jid: str) -> None:
+    """A printed plate's pieces beyond the order's units: counted for the shelf (moved there when QC passes)."""
+    plate = (ctx.get("plates") or {}).get(jid)
+    if not plate:
+        return
+    spare = plate["pieces"] - len(plate["units"])
+    sku = ctx["items"][plate["item"]].get("sku", "")
+    if spare > 0 and sku:
+        ctx.setdefault("spares", {})[sku] = ctx.get("spares", {}).get(sku, 0) + spare
+
+
+def _spares_to_shelf(ctx: dict, by: str) -> list[Payload]:
+    oid = ctx["order"]["order_id"]
+    moves = [StockMoved(sku=sku, delta_on_hand=n, reason="built", order_id=oid, by=by,
+                        note=f"{n} spare piece{'s' if n != 1 else ''} from this order's prints")
+             for sku, n in sorted((ctx.get("spares") or {}).items()) if n > 0]
+    ctx["spares"] = {}
+    return moves
 
 
 def _on_printer(ctx: dict) -> bool:
@@ -306,7 +370,7 @@ def _qc(state: State, ctx: dict, msg: RecordQc) -> Decision:
     if msg.passed:
         ctx["qc"]["status"] = "passed"
         return Decision(state, ctx, [OrderQcRecorded(order_id=oid, passed=True, reason=msg.reason,
-                                                     checklist=msg.checklist, by=by)], by=by)
+                                                     checklist=msg.checklist, by=by), *_spares_to_shelf(ctx, by)], by=by)
     units = msg.failed_units or list(ctx["units"])
     unknown = [k for k in units if k not in ctx["units"]]
     if unknown:
@@ -382,7 +446,8 @@ def _cancel(state: State, ctx: dict, msg: CancelOrder) -> Decision:
 
 def decide(state: State, ctx: dict, msg: Payload, sw: Switches = Switches()) -> Decision:
     ctx = {**ctx, "items": {k: dict(v) for k, v in ctx.get("items", {}).items()},
-           "units": {k: dict(v) for k, v in ctx.get("units", {}).items()}, "qc": dict(ctx.get("qc", {}))}
+           "units": {k: dict(v) for k, v in ctx.get("units", {}).items()}, "qc": dict(ctx.get("qc", {})),
+           **{k: dict(ctx[k]) for k in ("plates", "spares") if k in ctx}}
     sw = _effective(ctx, sw)
     if state in TERMINAL:
         if isinstance(msg, AdvanceOrder | RecordQc | ShipOrder | CancelOrder):
@@ -421,36 +486,44 @@ def decide(state: State, ctx: dict, msg: Payload, sw: Switches = Switches()) -> 
             return Decision(state, ctx)
 
         case JobStarted():
-            key = _unit_of(ctx, msg.job_id)
-            if key is None:
+            keys = _units_of(ctx, msg.job_id)
+            if not keys:
                 return Decision(state, ctx, changed=False)
-            ctx["units"][key]["status"] = "printing"
+            for k in keys:
+                ctx["units"][k]["status"] = "printing"
             return Decision(State.PRINTING if state == State.SCHEDULING else state, ctx)
 
         case JobCompleted():
-            key = _unit_of(ctx, msg.job_id)
-            if key is None or ctx["units"][key]["status"] == "printed":
+            keys = _units_of(ctx, msg.job_id)
+            if not keys or all(ctx["units"][k]["status"] == "printed" for k in keys):
                 return Decision(state, ctx, changed=False)
-            ctx["units"][key]["status"] = "printed"
+            for k in keys:
+                ctx["units"][k]["status"] = "printed"
+            _spares(ctx, msg.job_id)
             if state in (State.SCHEDULING, State.PRINTING) and _all_done(ctx):
                 if sw.qc_pass:
                     ctx["qc"]["status"] = "passed"
                     return Decision(State.QC, ctx, [OrderQcRecorded(order_id=ctx["order"]["order_id"], passed=True,
-                                                                    reason="auto-pass switch on", by="auto")])
+                                                                    reason="auto-pass switch on", by="auto"),
+                                                    *_spares_to_shelf(ctx, "auto")])
                 return Decision(State.QC, ctx)
             return Decision(state, ctx)
 
         case JobFailed():
-            key = _unit_of(ctx, msg.job_id)
-            if key is None:
+            keys = _units_of(ctx, msg.job_id)
+            if not keys:
                 return Decision(state, ctx, changed=False)
-            u = ctx["units"][key]
-            u["tries"] += 1
-            if u["tries"] >= MAX_PRINT_ATTEMPTS:
-                u["status"] = "failed"
+            for k in keys:                              # one plate: all its units failed with it
+                ctx["units"][k]["tries"] += 1
+            worst = max(keys, key=lambda k: ctx["units"][k]["tries"])
+            if ctx["units"][worst]["tries"] >= MAX_PRINT_ATTEMPTS:
+                for k in keys:
+                    ctx["units"][k]["status"] = "failed"
+                what = f"unit {worst}" if len(keys) == 1 else f"the print of units {', '.join(keys)}"
                 return _attention(State.PRINTING if state == State.SCHEDULING else state, ctx,
-                                  f"unit {key} failed {u['tries']} times: {msg.reason}")
-            u["attempt"] += 1
-            return Decision(state, ctx, [_enqueue(ctx, key)])
+                                  f"{what} failed {ctx['units'][worst]['tries']} times: {msg.reason}")
+            for k in keys:
+                ctx["units"][k]["attempt"] += 1
+            return Decision(state, ctx, _jobs(ctx, keys))
 
     return Decision(state, ctx, changed=False)

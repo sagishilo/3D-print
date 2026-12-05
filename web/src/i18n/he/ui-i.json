@@ -63,5 +63,9 @@
  "the printer refused files with this access code: type the code its screen shows now": "המדפסת דחתה קבצים עם קוד הגישה הזה: מקלידים את הקוד שהמסך שלה מראה עכשיו",
  "the printer refused the access code: type the code its screen shows now (Settings > LAN Only Mode)": "המדפסת דחתה את קוד הגישה: מקלידים את הקוד שהמסך שלה מראה עכשיו (Settings > LAN Only Mode)",
  "the printer took the code but sent nothing: check its serial number, and that LAN Only Mode and Developer Mode are on": "המדפסת קיבלה את הקוד אבל לא שלחה כלום: בודקים את המספר הסידורי שלה, ושה-LAN Only Mode וה-Developer Mode דולקים",
- "this printer is already being checked": "המדפסת הזו כבר בבדיקה"
+ "this printer is already being checked": "המדפסת הזו כבר בבדיקה",
+ "the print of units {0}": "ההדפסה של היחידות {0}",
+ "{0} failed {1} times: {2}": "{0} נכשלה {1} פעמים: {2}",
+ "unit {0}": "יחידה {0}",
+ "{0} spare piece{1} from this order's prints": "{0} חלקים עודפים מההדפסות של ההזמנה הזו"
 }

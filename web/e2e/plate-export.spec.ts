@@ -36,6 +36,7 @@ test('a plate export without meshes imports as a sliced draft that makes 3 piece
   await signIn(page)
   try {
     await page.getByText('switched off too').locator('input').check()
+    await page.getByTestId('add-model').click()
     await page.getByTestId('import-3mf').click()
     const dialog = page.getByTestId('product-dialog')
     await dialog.getByTestId('file').setInputFiles(FIXTURE)
@@ -55,9 +56,26 @@ test('a plate export without meshes imports as a sliced draft that makes 3 piece
     await expect(card).toBeVisible({ timeout: 20_000 })
     await expect(card).toContainText('3MF · sliced')
     await expect(card.getByTestId(`pieces-${SKU}`)).toHaveText('3 pieces per print')
+
+    // M4: the plan for 4 pieces with this 3-per-print file: 2 prints, 2 spare pieces to the shelf
+    const plan = await (await page.request.get(`/api/v1/catalog/products/${SKU}/plan?quantity=4`)).json()
+    expect([plan.plan.prints, plan.plan.spares, plan.prepared]).toEqual([2, 2, [3]])
+    expect(plan.studio_file).toBe(`${SKU}.gcode.3mf`)
+    const six = await (await page.request.get(`/api/v1/catalog/products/${SKU}/plan?quantity=4&per_plate=6`)).json()
+    expect(six.has_per_plate).toBe(false)
+    // the filters: it is ready to print (sliced, on sale), not one that needs preparing
+    await page.getByTestId('filter-ready').click()
+    await expect(card).toBeVisible()
+    await page.getByTestId('filter-preparing').click()
+    await expect(card).toHaveCount(0)
+    await page.getByTestId('filter-all').click()
+    await expect(card).toBeVisible()
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/m4-products-en.png` })
     if (SHOTS) {
       await card.screenshot({ path: `${SHOTS}/m1-card-en.png` })
       // the Bambu Studio list (on this PC: whatever is in imports/sliced; shown, not checked)
+      await page.getByTestId('add-model').click()
+      await page.getByTestId('add-model-chooser').screenshot({ path: `${SHOTS}/m4-add-model-en.png` })
       await page.getByTestId('open-studio').click()
       await expect(page.getByTestId('studio-dialog')).toBeVisible()
       await page.waitForTimeout(1500)
@@ -71,6 +89,12 @@ test('a plate export without meshes imports as a sliced draft that makes 3 piece
     await expect(page.getByTestId(`pieces-${SKU}`)).toHaveText('3 חלקים בכל הדפסה', { timeout: 20_000 })
     if (SHOTS) {
       await page.getByTestId(`sku-${SKU}`).screenshot({ path: `${SHOTS}/m1-card-he.png` })
+      await page.screenshot({ path: `${SHOTS}/m4-products-he.png` })
+      await page.getByTestId('add-model').click()
+      await expect(page.getByTestId('add-model-chooser')).toContainText('מ-Bambu Studio')
+      await page.getByTestId('add-model-chooser').screenshot({ path: `${SHOTS}/m4-add-model-he.png` })
+      await page.keyboard.press('Escape')
+      await page.getByTestId('add-model').click()
       await page.getByTestId('open-studio').click()
       await expect(page.getByTestId('studio-dialog')).toBeVisible()
       await page.waitForTimeout(1500)

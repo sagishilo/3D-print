@@ -6,7 +6,8 @@ import { useI18n } from 'vue-i18n'
 
 import Icon from '@/components/ui/Icon.vue'
 import ToggleSwitch from '@/components/ui/ToggleSwitch.vue'
-import { type CatalogProduct, CATEGORY_LABEL, minutes, trendLabel } from '@/lib/catalog'
+import { type CatalogProduct, CATEGORY_LABEL, isDraft, minutes, trendLabel } from '@/lib/catalog'
+import { studioFile } from '@/lib/printPlan'
 import { shekels } from '@/lib/format'
 import { vCan } from '@/directives/can'
 import { nicheColor } from '@/lib/niches'
@@ -26,6 +27,9 @@ watch(() => props.product.image_url, () => (broken.value = false))
 const photo = computed(() => (props.product.image_url && !broken.value ? props.product.image_url : null))
 
 const niche = useNiche()
+// The one next step a product needs, if any: a draft wants a name and price; an unsliced model wants Bambu Studio.
+const draft = computed(() => isDraft(props.product))
+const howTo = ref(false)
 const trend = computed(() => trendLabel(props.product))
 const trendTone = computed(() => ((props.product.trend_pct ?? 0) < 0 ? 'down' : 'up'))
 /** Demand not covered by what is already being printed for stock. */
@@ -122,6 +126,15 @@ const part = computed(() => {
       </button>
     </div>
 
+    <p v-if="draft" class="next" :data-testid="`next-${product.sku}`">
+      <span>{{ t('products.draft') }}</span>
+      <button v-can="'operator'" type="button" class="btn btn-sm" :data-testid="`finish-${product.sku}`" @click="emit('edit')">{{ t('products.finish') }}</button>
+    </p>
+    <div v-else-if="!product.sliced" class="next" :data-testid="`next-${product.sku}`">
+      <span>{{ t('products.preparing') }}</span>
+      <button type="button" class="btn btn-sm" :aria-expanded="howTo" :data-testid="`howto-${product.sku}`" @click="howTo = !howTo">{{ t('products.howTo') }}</button>
+      <p v-if="howTo" class="small howto">{{ t('products.howToText', { file: studioFile(product.sku) }) }}</p>
+    </div>
     <div class="print-row" :data-testid="`print-row-${product.sku}`">
       <button v-can="'operator'" type="button" class="btn btn-primary print" :disabled="!canPrint" :aria-label="t('catalog.printLabel', { sku: product.sku })" :title="canPrint ? '' : product.print?.message" :data-testid="`print-${product.sku}`" @click="emit('print')">
         <Icon name="play" :size="14" />{{ t('catalog.print') }}
@@ -222,6 +235,24 @@ const part = computed(() => {
 .chip.ok {
   color: var(--ok);
   border-color: var(--ok);
+}
+.next {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: calc(var(--radius) - 2px);
+  background: var(--warn-bg);
+  color: var(--warn);
+  font-size: 12px;
+}
+.next .howto {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--text);
 }
 .print-row {
   display: flex;

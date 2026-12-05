@@ -61,6 +61,7 @@ test('parts and packaging, and a product that takes them', async ({ page }) => {
 
   // the product, and what one piece takes
   await page.goto('/catalog')
+  await page.getByTestId('add-model').click()
   await page.getByTestId('import-3mf').click()
   let dialog = page.getByTestId('product-dialog')
   await dialog.getByTestId('file').setInputFiles(fileURLToPath(new URL('./fixtures/slab-easel.3mf', import.meta.url)))

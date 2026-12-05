@@ -159,8 +159,10 @@ def slice_settings(data: bytes) -> dict:
 
 
 def sku_from_name(file_name: str) -> str:
-    """'Cube 20mm.gcode.3mf' -> 'CUBE-20MM' (the catalog's SKU rule: A-Z, 0-9 and dashes, at most 32)."""
+    """'Cube 20mm.gcode.3mf' -> 'CUBE-20MM' (the catalog's SKU rule: A-Z, 0-9 and dashes, at most 32). A copy Windows
+    numbered when saving again ('Cube 20mm (2).gcode.3mf') is the same product: another plate of it."""
     stem = re.sub(r"(\.gcode)?\.3mf$", "", Path(file_name).name, flags=re.I)
+    stem = re.sub(r"\s*\(\d{1,3}\)$", "", stem)
     sku = re.sub(r"[^A-Z0-9]+", "-", stem.upper()).strip("-")[:32].strip("-")
     if len(sku) < 2:
         sku = f"STUDIO-{sku or 'FILE'}"

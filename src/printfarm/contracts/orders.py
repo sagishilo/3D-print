@@ -68,6 +68,9 @@ class OrderLine(BaseModel):
     quantity: int = Field(default=1, ge=1, le=50)
     unit_price_agorot: int | None = Field(default=None, ge=0, le=10_000_000)   # None = the product's default
     niche: str = Field(default="", max_length=32)        # filled by the gateway from the catalog (a snapshot)
+    # catalog lines: pieces on one print, as chosen in the Print dialog (a prepared plate with that count is used);
+    # None = the farm chooses: the fewest prints, then the fewest spare pieces
+    per_plate: int | None = Field(default=None, ge=1, le=500)
 
     @model_validator(mode="after")
     def _known_product(self) -> OrderLine:
@@ -83,6 +86,8 @@ class OrderLine(BaseModel):
                 raise ValueError(f"catalog item {self.sku}: the price comes from the catalog")
         elif self.sku:
             raise ValueError("only a catalog item has a SKU")
+        if self.per_plate is not None and self.product != "catalog":
+            raise ValueError("only a catalog item has pieces per print")
         if self.niche and not NICHE_RE.match(self.niche):
             raise ValueError(f"bad niche {self.niche!r}")
         return self

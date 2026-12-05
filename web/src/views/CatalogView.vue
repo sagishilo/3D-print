@@ -2,7 +2,7 @@
 // Instant Catalog (design screen 6): ready-made SKUs from 3MF templates, ranked by 7-day demand; Import 3MF, Slice now,
 // and a batch for the shelf: plates, print time and filament as the scheduler would pack them, with what is short.
 // Queue batch sends one stock order (catalog.batch) that is prepared and scheduled at once.
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 
@@ -10,6 +10,8 @@ import ProductCard from '@/components/catalog/ProductCard.vue'
 import AssignNicheDialog from '@/components/catalog/AssignNicheDialog.vue'
 import ProductDialog from '@/components/catalog/ProductDialog.vue'
 import StudioDialog from '@/components/catalog/StudioDialog.vue'
+import AddModelChooser from '@/components/catalog/AddModelChooser.vue'
+import PrintDialog from '@/components/catalog/PrintDialog.vue'
 import NicheFilterBar from '@/components/ui/NicheFilterBar.vue'
 import Icon from '@/components/ui/Icon.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
@@ -20,15 +22,16 @@ import { useNiche } from '@/stores/niche'
 import { useConfirm } from '@/stores/confirm'
 import { useToasts } from '@/stores/toasts'
 import { vCan } from '@/directives/can'
-import { useAuth } from '@/stores/auth'
 import { useProductActions } from '@/lib/productActions'
+import { usePrefs } from '@/stores/prefs'
+import { type ProductFilter, productFilter, PRODUCT_FILTERS } from '@/lib/catalog'
 
-const auth = useAuth()
 const catalog = useCatalog()
 const niche = useNiche()
 const confirm = useConfirm()
 const toasts = useToasts()
 const actions = useProductActions()
+const prefs = usePrefs()
 const { t } = useI18n()
 
 onMounted(() => {
@@ -36,10 +39,35 @@ onMounted(() => {
   void catalog.refreshEstimate()
 })
 watch([() => catalog.category, () => catalog.sort, () => catalog.showInactive], () => void catalog.load())
+// Categories are an Expert filter: in Simple mode every category shows.
+watch(() => prefs.expert, (on) => { if (!on) catalog.category = null }, { immediate: true })
 
 const dialog = ref<{ product: CatalogProduct | null; linkFirst?: boolean } | null>(null)
 const assigning = ref(false)
 const studioOpen = ref(false)
+const choosing = ref(false)
+// More: the less used actions (Assign niche). Closes on a click outside it.
+const moreOpen = ref(false)
+const moreEl = ref<HTMLElement | null>(null)
+const outside = (e: MouseEvent) => {
+  if (moreOpen.value && moreEl.value && !moreEl.value.contains(e.target as Node)) moreOpen.value = false
+}
+onMounted(() => document.addEventListener('click', outside))
+onUnmounted(() => document.removeEventListener('click', outside))
+const printing = ref<CatalogProduct | null>(null)
+// All · Ready to print · Needs your input (switched off, or no price yet: the drafts) · Needs preparing (not sliced)
+const filter = ref<ProductFilter>('all')
+const shown = computed(() => catalog.products.filter((p) => productFilter(p, filter.value)))
+const filterCount = (f: ProductFilter) => catalog.products.filter((p) => productFilter(p, f)).length
+function pick(f: ProductFilter) {
+  filter.value = f
+  if (f === 'input') catalog.showInactive = true
+}
+function chose(way: 'studio' | 'upload' | 'link') {
+  choosing.value = false
+  if (way === 'studio') studioOpen.value = true
+  else dialog.value = { product: null, linkFirst: way === 'link' }
+}
 const route = useRoute()
 const router = useRouter()
 // ?new=1 (the command palette): open Import 3MF once.
@@ -50,6 +78,7 @@ if (route.query.new === '1') {
 // ?show=drafts (Home's "new products from Bambu Studio"): the switched-off products too, where the drafts are.
 if (route.query.show === 'drafts') {
   catalog.showInactive = true
+  filter.value = 'input'
   void router.replace({ query: {} })
 }
 const bed = computed<[number, number]>(() => catalog.estimate?.bed_mm ?? [256, 256])
@@ -63,22 +92,6 @@ async function slice(p: CatalogProduct) {
     toasts.info(`Slicing ${p.sku}`, 'The personalization agent answers on the live feed.')
   } catch (err) {
     toasts.error('Slice failed', errorText(err))
-  }
-}
-
-/** One piece now. Ready: no question. Waits: say what it waits for, then queue. Blocked: the button is off. */
-async function printNow(p: CatalogProduct) {
-  const r = p.print
-  if (r?.state === 'waits') {
-    const ok = await confirm.ask({ title: t('catalog.printWaitsTitle', { sku: p.sku }), text: r.message, confirmLabel: t('catalog.printQueue') })
-    if (!ok) return
-  }
-  try {
-    await catalog.printNow(p.sku)
-    toasts.ok(t(r?.state === 'ready' ? 'catalog.printSent' : 'catalog.printQueued', { sku: p.sku }), r?.message ?? '')
-    catalog.reloadSoon()
-  } catch (err) {
-    toasts.error(t('catalog.printFailed', { sku: p.sku }), errorText(err))
   }
 }
 
@@ -112,15 +125,37 @@ async function queue() {
       <p>Local 3MF templates · ranked by units sold in the last 7 days · batches packed the way the scheduler packs plates</p>
     </div>
     <div class="head-actions">
-      <button v-can="'operator'" type="button" class="btn" data-testid="assign-niche" data-tour="catalog-assign-niche" :disabled="!catalog.products.length" @click="assigning = true"><Icon name="tag" :size="14" />Assign niche</button>
-      <button type="button" class="btn" data-testid="open-studio" @click="studioOpen = true"><Icon name="download" :size="14" />{{ t('studio.title') }}</button>
-      <button v-can="'operator'" type="button" class="btn" data-testid="import-link" @click="dialog = { product: null, linkFirst: true }"><Icon name="external" :size="14" />{{ t('catalog.importLink') }}</button>
-      <button v-can="'operator'" type="button" class="btn btn-primary" data-testid="import-3mf" @click="dialog = { product: null }"><Icon name="plus" :size="14" />Import 3MF</button>
+      <div v-can="'operator'" ref="moreEl" class="more">
+        <button type="button" class="btn" :aria-expanded="moreOpen" aria-haspopup="true" data-testid="catalog-more" @click="moreOpen = !moreOpen">
+          {{ t('products.more') }}<Icon name="chevron-down" :size="14" />
+        </button>
+        <div v-if="moreOpen" class="menu" data-testid="catalog-more-menu">
+          <button type="button" class="btn" data-testid="assign-niche" data-tour="catalog-assign-niche" :disabled="!catalog.products.length" @click="assigning = true; moreOpen = false"><Icon name="tag" :size="14" />Assign niche</button>
+        </div>
+      </div>
+      <button type="button" class="btn btn-primary" data-testid="add-model" data-tour="catalog-add-model" @click="choosing = true"><Icon name="plus" :size="14" />{{ t('products.addModel') }}</button>
     </div>
   </div>
 
   <NicheFilterBar what="products of this niche and the ones tagged with it" />
   <div class="toolbar">
+    <div class="cats" role="group" :aria-label="t('products.show')" data-testid="product-filters">
+      <button v-for="f in PRODUCT_FILTERS" :key="f.key" type="button" class="cat" :class="{ on: filter === f.key }" :aria-pressed="filter === f.key"
+        :data-testid="`filter-${f.key}`" @click="pick(f.key)">
+        {{ t(f.label) }} <span class="n">{{ filterCount(f.key) }}</span>
+      </button>
+    </div>
+    <div class="right">
+      <label class="small muted check"><input v-model="catalog.showInactive" type="checkbox" /> switched off too</label>
+      <label class="sort">
+        <span class="sr-only">Sort</span>
+        <select v-model="catalog.sort" class="select" data-testid="sort">
+          <option v-for="s in SORTS" :key="s.key" :value="s.key">Sort: {{ s.label }}</option>
+        </select>
+      </label>
+    </div>
+  </div>
+  <div v-if="prefs.expert" class="toolbar">
     <div class="cats" role="group" aria-label="Category" data-tour="catalog-categories">
       <button type="button" class="cat" :class="{ on: catalog.category === null }" :aria-pressed="catalog.category === null" @click="catalog.category = null">
         All <span class="n">{{ total }}</span>
@@ -137,22 +172,13 @@ async function queue() {
         {{ CATEGORY_LABEL[c] ?? c }} <span class="n">{{ catalog.counts[c] ?? 0 }}</span>
       </button>
     </div>
-    <div class="right">
-      <label class="small muted check"><input v-model="catalog.showInactive" type="checkbox" /> switched off too</label>
-      <label class="sort">
-        <span class="sr-only">Sort</span>
-        <select v-model="catalog.sort" class="select" data-testid="sort">
-          <option v-for="s in SORTS" :key="s.key" :value="s.key">Sort: {{ s.label }}</option>
-        </select>
-      </label>
-    </div>
   </div>
 
   <p v-if="catalog.error" class="err" role="alert">{{ catalog.error }}</p>
 
   <div class="grid" :class="{ padded: catalog.inBatch.length }">
     <ProductCard
-      v-for="p in catalog.products"
+      v-for="p in shown"
       :key="p.sku"
       :product="p"
       :qty="catalog.batch[p.sku] ?? 0"
@@ -162,7 +188,7 @@ async function queue() {
       @slice="slice(p)"
       @edit="dialog = { product: p }"
       @active="actions.setActive(p, $event)"
-      @print="printNow(p)"
+      @print="printing = p"
     />
   </div>
   <EmptyState v-if="catalog.loaded && !catalog.products.length && !catalog.error && niche.current && !catalog.category" icon="tag"
@@ -171,7 +197,9 @@ async function queue() {
     title="No products in this category" text="Choose another category, or All." action-label="Show all" @action="catalog.category = null" />
   <EmptyState v-else-if="catalog.loaded && !catalog.products.length && !catalog.error" icon="grid" title="No products yet"
     text="Import a 3MF: best a plate sliced in Bambu Studio or OrcaSlicer, so it prints as is."
-    :action-label="auth.can('operator') ? 'Import 3MF' : undefined" @action="dialog = { product: null }" />
+    :action-label="t('products.addModel')" @action="choosing = true" />
+  <EmptyState v-else-if="catalog.loaded && catalog.products.length && !shown.length" icon="grid" :title="t('products.noneInFilter')"
+    :text="t('products.noneInFilterText')" :action-label="t('products.all')" @action="filter = 'all'" />
 
   <section v-if="catalog.inBatch.length" class="batch" aria-label="Batch" data-testid="batch-bar">
     <div class="what">
@@ -194,6 +222,8 @@ async function queue() {
 
   <ProductDialog v-if="dialog" :product="dialog.product" :categories="catalog.categories" :link-first="dialog.linkFirst" @close="dialog = null" />
   <StudioDialog v-if="studioOpen" @close="studioOpen = false; catalog.reloadSoon()" />
+  <AddModelChooser v-if="choosing" @close="choosing = false" @studio="chose('studio')" @upload="chose('upload')" @link="chose('link')" />
+  <PrintDialog v-if="printing" :product="printing" @close="printing = null" />
   <AssignNicheDialog v-if="assigning" :products="catalog.products" @close="assigning = false" />
 </template>
 
@@ -202,6 +232,24 @@ async function queue() {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
+}
+.more {
+  position: relative;
+}
+.more .menu {
+  position: absolute;
+  inset-inline-end: 0;
+  top: calc(100% + 4px);
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  min-width: 180px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
 }
 .toolbar {
   display: flex;

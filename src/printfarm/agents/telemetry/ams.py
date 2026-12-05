@@ -15,6 +15,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from printfarm.agents.telemetry.platefiles import PlateFileError
+from printfarm.filament import NAMES, color_name
 
 # RGB distance (0..441) above which two colours are "a different colour", not a shade of the same one
 MAX_COLOR_DISTANCE = 90.0
@@ -67,12 +68,23 @@ def distance(a: str, b: str) -> float:
     return sum((x - y) ** 2 for x, y in zip(ra, rb, strict=True)) ** 0.5
 
 
-def ams_mapping(filaments: Sequence[Filament], trays: Sequence[Tray]) -> list[int]:
-    """The ``ams_mapping`` for a plate that uses ``filaments`` on an AMS loaded with ``trays``."""
+def ams_mapping(filaments: Sequence[Filament], trays: Sequence[Tray], want: str = "") -> list[int]:
+    """The ``ams_mapping`` for a plate that uses ``filaments`` on an AMS loaded with ``trays``.
+
+    ``want``: the colour the farm scheduled a one-colour plate in (the Print dialog may choose another colour than the
+    file was sliced with): its filament is fed from a slot of the same type holding that colour."""
     if not filaments:
         return []
     if not trays:
         raise AmsError("the AMS reports no loaded slots: load the filament (or check the AMS is connected)")
+    want = want.strip().lower()
+    if want in NAMES and len(filaments) == 1:       # a colour the farm knows; anything else: the file's colour
+        fid, kind, _ = filaments[0]
+        same = [t for t in trays if t[1].upper() == kind.upper() and color_name(t[2]) == want]
+        if not same:
+            loaded = ", ".join(f"slot {t[0] + 1}: {t[1]} {color_name(t[2]) or t[2]}".strip() for t in trays)
+            raise AmsError(f"the plate needs {kind} {want} and the AMS has none ({loaded})")
+        return [same[0][0] if i == fid else -1 for i in range(1, fid + 1)]
     free = list(trays)
     chosen: dict[int, int] = {}
     # the most constrained filaments first: those with the fewest slots of their type

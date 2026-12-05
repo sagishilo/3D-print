@@ -50,6 +50,8 @@ class PlateFile:
     filaments: tuple[tuple[int, str, str], ...] = ()
     printer_model: str | None = None
     max_z_mm: float | None = None
+    # the colour the farm scheduled the plate in (filament.py name: "red"); "" = the file's own colours
+    color: str = ""
 
 
 def md5_of(path: Path) -> str:

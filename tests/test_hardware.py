@@ -217,6 +217,20 @@ def test_a_missing_material_or_a_clearly_different_colour_refuses_the_start():
         ams_mapping([(1, "PLA", "#000000")], [])
 
 
+
+def test_a_one_colour_file_printed_in_another_colour_uses_that_colours_slot():
+    """M4: the Print dialog chose white for a file sliced in black: the white PLA slot feeds it."""
+    trays = trays_from_report(REPORT)
+    assert ams_mapping([(1, "PLA", "#000000")], trays, want="white") == [1]
+    assert ams_mapping([(2, "PLA", "#000000")], trays, want="white") == [-1, 1]      # filament 2 of the file
+    assert ams_mapping([(1, "PLA", "#000000")], trays, want="Black") == [0]
+    with pytest.raises(AmsError, match="needs PLA red and the AMS has none"):
+        ams_mapping([(1, "PLA", "#000000")], trays, want="red")
+    # a colour the farm does not know, or a multi-colour file: the file's own colours decide
+    assert ams_mapping([(1, "PLA", "#000000")], trays, want="Midnight") == [0]
+    assert ams_mapping([(1, "PLA", "#F8F8F8"), (3, "PETG", "#BE2D20")], trays, want="black") == [1, -1, 2]
+
+
 # ---------------------------------------------------------------- what the slicer says
 
 MULTI = """<?xml version="1.0" encoding="UTF-8"?>

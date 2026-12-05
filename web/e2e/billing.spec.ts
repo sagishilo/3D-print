@@ -54,6 +54,7 @@ test('a paid order gets its document; Pass & ship makes an Israel Post parcel', 
     settings: { sender_name: 'PrintFarm e2e', sender_city: 'Haifa 3100001' } })
 
   // a product with two pieces on the shelf
+  await page.getByTestId('add-model').click()
   await page.getByTestId('import-3mf').click()
   const dialog = page.getByTestId('product-dialog')
   await dialog.getByTestId('file').setInputFiles(fileURLToPath(new URL('./fixtures/slab-easel.3mf', import.meta.url)))

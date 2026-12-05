@@ -435,6 +435,22 @@ class GenerateNameplate(Command):
     text_height_mm: float = 1.6
 
 
+class PlateOption(BaseModel):
+    """One prepared plate of a catalog product (catalog.product_plates): a sliced file that prints ``pieces`` copies."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    pieces: int = Field(ge=1, le=500)
+    artifact_uri: str
+    footprint_mm: tuple[float, float]
+    est_grams: float
+    est_minutes: float
+    printer_model: str | None = None
+    filament_count: int = Field(default=1, ge=1, le=16)
+    max_z_mm: float | None = None
+    colors: list[str] = Field(default_factory=list)
+
+
 class ModelReady(Event):
     subject: ClassVar[str] = "evt.personalization.model.ready"
     order_id: str
@@ -448,6 +464,8 @@ class ModelReady(Event):
     printer_model: str | None = None   # sliced files: the slicer's printer_model_id (only that model may print it)
     filament_count: int = Field(default=1, ge=1, le=16)   # > 1: a multi-colour print, AMS printers only
     max_z_mm: float | None = None      # height of the sliced plate, when the slicer says
+    pieces: int = Field(default=1, ge=1, le=500)       # copies one print of artifact_uri makes
+    plates: list[PlateOption] = Field(default_factory=list)   # catalog: every prepared plate (pieces per print)
 
 
 class ModelFailed(Event):
@@ -657,6 +675,8 @@ class EnqueueJob(Command):
     printer_model: str | None = None   # sliced for this printer model only (slicer printer_model_id)
     filament_count: int = Field(default=1, ge=1, le=16)   # > 1: needs a printer with an AMS
     max_z_mm: float | None = None      # needs a printer at least this tall
+    pieces: int = Field(default=1, ge=1, le=500)   # pieces this plate makes (some may be spares for the shelf)
+    units: int = Field(default=1, ge=1, le=500)    # order units it covers
 
 
 class CancelOrderJobs(Command):
@@ -735,6 +755,10 @@ class StartPrint(Command):
     printer_id: str
     plate_id: str
     artifact_uris: list[str]
+    # the plate's filament as the farm scheduled it ("PLA", "red"): on an AMS a one-colour file is fed from a slot
+    # holding this colour, which may differ from the colour it was sliced with (the Print dialog's colour)
+    material: str = ""
+    color: str = ""
 
 
 class PausePrint(Command):

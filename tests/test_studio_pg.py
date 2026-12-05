@@ -180,3 +180,38 @@ async def test_try_again_reads_a_handled_file_again_on_the_next_scan(agent):
     [again] = await agent.studio_scan(last, done)                  # Settings › Try again: read once more
     assert again["action"] == "skipped" and again["file_name"] == "studio plain.3mf"
     await agent.studio_retry(None, RetryStudioImport(file_name="never seen.3mf"), None)   # unknown: nothing happens
+
+
+async def test_each_pieces_per_print_is_a_plate_of_the_same_product(agent, db):
+    """M4: "Cube (2)" is the same product as "Cube": a plate of 1 next to the plate of 3; a newer plate of 3 replaces
+    the older one; an order's model carries every plate."""
+    from printfarm.contracts import new_message
+    from printfarm.contracts.messages import ModelReady, PrepareCatalogItem
+
+    single = stripped_export(("Cube",))
+    three_again = stripped_export(("Box", "Box", "Box"))              # another export of 3: other bytes, same kind
+    try:
+        assert (await agent.studio_ingest("studio cubes.gcode.3mf", STRIPPED))["action"] == "added"
+        r = await agent.studio_ingest("studio cubes (2).gcode.3mf", single)
+        assert (r["action"], r["sku"]) == ("updated", "STUDIO-CUBES")
+        async with db.tx() as conn:
+            plates = await (await conn.execute("SELECT pieces, file_sha256, piece_w, piece_d FROM catalog.product_plates "
+                                               "WHERE sku = 'STUDIO-CUBES' ORDER BY pieces")).fetchall()
+        assert [(p["pieces"], p["piece_w"], p["piece_d"]) for p in plates] == [(1, 20, 20), (3, 20, 20)]
+        await agent.studio_ingest("studio cubes.gcode.3mf", three_again)
+        async with db.tx() as conn:
+            plates = await (await conn.execute("SELECT pieces, file_sha256 FROM catalog.product_plates "
+                                               "WHERE sku = 'STUDIO-CUBES' ORDER BY pieces")).fetchall()
+            await conn.execute("UPDATE catalog.products SET active = true WHERE sku = 'STUDIO-CUBES'")
+        assert [p["pieces"] for p in plates] == [1, 3]
+        assert plates[1]["file_sha256"] == hashlib.sha256(three_again).hexdigest()
+        cmd = PrepareCatalogItem(order_id="o-plates", item_id="1", sku="STUDIO-CUBES")
+        async with db.tx() as conn:
+            await agent.prepare_catalog_item(new_message(cmd, source="/test"), cmd, conn)
+        ev = await one(db, "SELECT envelope->'data' AS d FROM messaging.outbox WHERE subject = %s ORDER BY seq DESC LIMIT 1",
+                       ModelReady.subject)
+        assert sorted(p["pieces"] for p in ev["d"]["plates"]) == [1, 3]
+    finally:
+        async with db.tx() as conn:
+            await conn.execute("DELETE FROM catalog.studio_imports WHERE sha256 = ANY(%s)",
+                               ([hashlib.sha256(x).hexdigest() for x in (single, three_again)],))

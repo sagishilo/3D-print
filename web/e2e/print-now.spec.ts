@@ -24,6 +24,7 @@ async function signIn(page: Page) {
 test('one click on Print sends one piece, and the card follows it to a printer', async ({ page }) => {
   test.setTimeout(90_000)
   await signIn(page)
+  await page.getByTestId('add-model').click()
   await page.getByTestId('import-3mf').click()
   const dialog = page.getByTestId('product-dialog')
   await dialog.getByTestId('file').setInputFiles(fileURLToPath(new URL('./fixtures/slab-easel.3mf', import.meta.url)))
@@ -36,13 +37,21 @@ test('one click on Print sends one piece, and the card follows it to a printer',
   const status = page.getByTestId(`print-status-${SKU}`)
   await expect(status).toContainText(/Prints now on|Waits for/, { timeout: 20_000 })   // a simulated printer fits
   await expect(page.getByTestId(`print-${SKU}`)).toBeEnabled()
-  const before = (await status.textContent()) ?? ''
-  if (before.includes('Waits')) {                         // a busy simulator: confirm the wait
-    await page.getByTestId(`print-${SKU}`).click()
-    await page.getByRole('dialog').getByRole('button', { name: 'Queue it' }).click()
-  } else {
-    await page.getByTestId(`print-${SKU}`).click()
-  }
+  // the Print dialog (M4): one piece, the product's colour, the farm chooses; it says the plan, then prints
+  await page.getByTestId(`print-${SKU}`).click()
+  const pd = page.getByTestId('print-dialog')
+  await expect(pd.getByTestId('pd-summary')).toContainText('one print · about')
+  await expect(pd.getByTestId('pd-spares')).toHaveText('no spare pieces')
+  // a count without its file: the Bambu Studio steps, with the name to export it as
+  await pd.getByTestId('pd-per-other').check()
+  await pd.getByTestId('pd-per-other-n').fill('4')
+  await expect(pd.getByTestId('pd-studio-steps')).toContainText(`named ${SKU}.gcode.3mf`)
+  if (SHOTS) await pd.screenshot({ path: `${SHOTS}/m4-print-dialog-steps-en.png` })
+  await pd.getByTestId('pd-per-auto').check()
+  await expect(pd.getByTestId('pd-studio-steps')).toHaveCount(0)
+  if (SHOTS) await pd.screenshot({ path: `${SHOTS}/m4-print-dialog-en.png` })
+  await pd.getByTestId('pd-print').click()
+  await expect(pd).toHaveCount(0)
   await expect(page.getByText(new RegExp(`${SKU}: (sent to print|queued)`)).first()).toBeVisible({ timeout: 15_000 })
   await expect(status).toContainText(/Queued|Sending to|Printing on/, { timeout: 30_000 })
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/print-now.png`, fullPage: true })

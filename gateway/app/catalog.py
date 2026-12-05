@@ -30,6 +30,8 @@ from printfarm.contracts.catalog import (
 )
 from printfarm.contracts.messages import ModelLookupQuery
 from printfarm.contracts.sources import SITES, licence_check, parse_model_url, trademark_terms
+from printfarm.hardware import sliced_for
+from printfarm.plates import max_per_plate, plan_summary
 
 from . import auth
 from .niches import niche_scope
@@ -154,11 +156,15 @@ async def products(request: Request, category: str | None = None, sort: str = "d
     raw = await db.fetchall(sql, tuple(params))
     printers = await printers_now(db) if raw else []
     jobs = {j["sku"]: j for j in await db.fetchall(JOBS_NOW_SQL)} if raw else {}
+    plates: dict[str, list[dict]] = {}
+    for v in await db.fetchall(PLATES_SQL + " WHERE sku = ANY(%s) ORDER BY sku, pieces, created_at",
+                               ([r["sku"] for r in raw],)) if raw else []:
+        plates.setdefault(v["sku"], []).append(_plate(v))
     rows = []
     for r in raw:
         ready = readiness(r, printers)
         job = jobs.get(r["sku"])
-        rows.append({**_product(r), "print": ready, "print_job": {
+        rows.append({**_product(r), "print": ready, "plates": plates.get(r["sku"], []), "print_job": {
             "order_id": job["order_id"], "status": job["status"], "printer_id": job["printer_id"],
             "started_at": job["started_at"]} if job else None})
     counts = await request.app.state.db.fetchall(
@@ -166,6 +172,73 @@ async def products(request: Request, category: str | None = None, sort: str = "d
         + " GROUP BY category", (scope, scope) if scope else ())
     return {"products": rows, "categories": list(CATEGORIES), "counts": {r["category"]: r["n"] for r in counts},
             "demand_days": DEMAND_DAYS}
+
+
+# ------------------------------------------------------------ pieces per print (the Print dialog)
+
+PLATES_SQL = ("SELECT sku, file_sha256, file_name, pieces, printer_model, filament_count, colors, est_grams, est_minutes, "
+              "max_z_mm, footprint_w, footprint_d, piece_w, piece_d, created_at FROM catalog.product_plates")
+
+
+def _plate(v: dict) -> dict:
+    """A prepared plate as the dashboard shows it (never its path on the volume)."""
+    return {"pieces": v["pieces"], "printer_model": v["printer_model"], "filament_count": v["filament_count"],
+            "colors": v["colors"] or [], "est_grams": v["est_grams"], "est_minutes": v["est_minutes"],
+            "max_z_mm": v["max_z_mm"], "footprint_mm": [v["footprint_w"], v["footprint_d"]],
+            "piece_mm": [v["piece_w"], v["piece_d"]] if v["piece_w"] and v["piece_d"] else None,
+            "file_name": v["file_name"], "created_at": v["created_at"]}
+
+
+def piece_size(product: dict, plates: list[dict]) -> list[float] | None:
+    """One piece's footprint: from a prepared plate whose objects are alike, else the product's own when it is one
+    piece per print."""
+    for v in plates:
+        if v["piece_mm"]:
+            return v["piece_mm"]
+    if (product.get("pieces") or 1) == 1:
+        return [product["footprint_w"], product["footprint_d"]]
+    return None
+
+
+def print_plan(product: dict, plates: list[dict], printers: list[dict], quantity: int, per_plate: int | None) -> dict:
+    """What the Print dialog shows (pure; tests/test_plates.py): the prepared plates, about how many pieces fit on
+    each printer, and how ``quantity`` pieces would be printed (the saga's own plan, printfarm/plates.py)."""
+    piece = piece_size(product, plates)
+    models = {v["printer_model"] for v in plates if v["printer_model"]} or (
+        {product["printer_model"]} if product.get("printer_model") else set())
+    fits = []
+    for p in printers:
+        if p.get("vendor", "bambu") != "bambu" and product.get("sliced"):
+            continue
+        if models and not any(sliced_for(p.get("model") or "", m) is not False for m in models):
+            continue
+        fits.append({"printer_id": p["printer_id"], "model": p.get("model"),
+                     "max": max_per_plate(tuple(piece) if piece else None, (p["bed_w"], p["bed_d"]))})
+    known = [f["max"] for f in fits if f["max"]]
+    options = [{**v, "artifact_uri": ""} for v in plates] or (
+        [{"pieces": product.get("pieces") or 1, "est_minutes": product["est_minutes"], "est_grams": product["est_grams"],
+          "printer_model": product.get("printer_model")}] if product.get("sliced") else [])
+    prepared = sorted({v["pieces"] for v in options})
+    return {"sku": product["sku"], "quantity": quantity, "per_plate": per_plate, "piece_mm": piece,
+            "prepared": prepared, "has_per_plate": per_plate is None or per_plate in prepared,
+            "max": max(known) if known else None, "printers": fits,
+            "plan": plan_summary(quantity, options, per_plate),
+            "studio_file": f"{product['sku']}.gcode.3mf"}
+
+
+@router.get("/products/{sku}/plan", dependencies=[Depends(auth.require_auth)])
+async def product_plan(sku: str, request: Request, quantity: int = Query(1, ge=1, le=50),
+                       per_plate: int | None = Query(None, ge=1, le=500)):
+    if not valid_sku(sku):
+        raise HTTPException(400, "bad SKU")
+    db = request.app.state.db
+    row = await db.fetchrow("SELECT sku, sliced, pieces, printer_model, footprint_w, footprint_d, est_minutes, "
+                            "est_grams FROM catalog.products WHERE sku = %s", (sku,))
+    if row is None:
+        raise HTTPException(404, f"no SKU {sku}")
+    plates = [_plate(v) for v in await db.fetchall(PLATES_SQL + " WHERE sku = %s ORDER BY pieces, created_at", (sku,))]
+    printers = await db.fetchall("SELECT printer_id, vendor, model, bed_w, bed_d FROM fleet.printers ORDER BY printer_id")
+    return print_plan(row, plates, printers, quantity, per_plate)
 
 
 @router.get("/products/{sku}", dependencies=[Depends(auth.require_auth)])
@@ -388,8 +461,10 @@ async def resolve_lines(db, body: dict) -> dict:
                 if p is None or not p["active"]:
                     raise HTTPException(400, f"SKU {item['sku']} is not in the catalog" if p is None
                                         else f"SKU {item['sku']} is switched off in the catalog")
-                item = {**item, "material": p["material"], "color": p["color"], "text": item.get("text") or p["name"][:40],
-                        "niche": p["niche"]}
+                # The colour may be chosen (the Print dialog: a colour loaded on a printer); the material is the file's
+                colour = item.get("color") if isinstance(item.get("color"), str) and item.get("color", "").strip() else p["color"]
+                item = {**item, "material": p["material"], "color": colour.strip()[:20],
+                        "text": item.get("text") or p["name"][:40], "niche": p["niche"]}
                 if item.get("unit_price_agorot") is None:
                     item["unit_price_agorot"] = p["price_agorot"]
         out.append(item)

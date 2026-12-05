@@ -48,6 +48,7 @@ from printfarm.contracts.messages import (
     ModelReady,
     NicheRejected,
     NicheUpdated,
+    PlateOption,
     PrepareCatalogItem,
     RetryStudioImport,
     SetCatalogProductActive,
@@ -397,11 +398,33 @@ class PersonalizationAgent(Agent):
             for tag in sorted(set(cmd.tags) - {main}):
                 await conn.execute("INSERT INTO catalog.product_tags (sku, niche) VALUES (%s, %s)", (cmd.sku, tag))
         await self._update_image(conn, cmd.sku, row, picture, data, by)
+        if info is not None and info.sliced and file:
+            await self._save_plate(conn, cmd.sku, file, info, grams, minutes, by)
         sliced = file.get("sliced", row["sliced"] if row else False)
         self.log.info("catalog %s %s (%s)", "added" if row is None else "updated", cmd.sku,
                       "sliced" if sliced else "unsliced")
         await self.emit(conn, CatalogProductUpdated(sku=cmd.sku, name=cmd.name, active=cmd.active, sliced=sliced, by=by),
                         cause=env)
+
+    @staticmethod
+    async def _save_plate(conn, sku: str, file: dict, info: ThreeMfInfo, grams: float, minutes: float, by: str) -> None:
+        """A sliced file is a way to print the product (catalog.product_plates): with its own pieces per print, it
+        replaces an earlier file of the same kind (pieces, printer model, number of colours)."""
+        count = max(len(info.filaments), 1)
+        piece = info.piece_footprint_mm
+        await conn.execute(
+            "DELETE FROM catalog.product_plates WHERE sku = %s AND pieces = %s AND COALESCE(printer_model, '') = %s "
+            "AND filament_count = %s AND file_sha256 <> %s",
+            (sku, info.pieces, info.printer_model or "", count, file["file_sha256"]))
+        await conn.execute(
+            "INSERT INTO catalog.product_plates (sku, file_sha256, file_uri, file_name, pieces, printer_model, "
+            "filament_count, colors, est_grams, est_minutes, max_z_mm, footprint_w, footprint_d, piece_w, piece_d, "
+            "created_by) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
+            "ON CONFLICT (sku, file_sha256) DO UPDATE SET file_name = EXCLUDED.file_name, est_grams = EXCLUDED.est_grams, "
+            "est_minutes = EXCLUDED.est_minutes, piece_w = EXCLUDED.piece_w, piece_d = EXCLUDED.piece_d",
+            (sku, file["file_sha256"], file["file_uri"], file["file_name"][:200], info.pieces, info.printer_model, count,
+             Jsonb([c for _, _, c in info.filaments if c]), grams, minutes, info.max_z_mm, file["footprint_w"],
+             file["footprint_d"], piece[0] if piece else None, piece[1] if piece else None, by))
 
     async def _source(self, cmd: UpsertCatalogProduct, row, info: ThreeMfInfo | None) -> dict:
         """The product's model page, designer and licence after this save: what the command says (None: keep), else
@@ -612,9 +635,18 @@ class PersonalizationAgent(Agent):
         if reason:
             await self.emit(conn, ModelFailed(order_id=cmd.order_id, item_id=cmd.item_id, reason=reason), cause=env)
             return
+        # Every prepared plate of a sliced product (its pieces per print): the saga picks the fewest prints for the
+        # order, then the fewest spare pieces. Files missing on the volume are left out.
+        plates = [PlateOption(
+            pieces=v["pieces"], artifact_uri=v["file_uri"], footprint_mm=(v["footprint_w"], v["footprint_d"]),
+            est_grams=v["est_grams"], est_minutes=v["est_minutes"], printer_model=v["printer_model"],
+            filament_count=v["filament_count"], max_z_mm=v["max_z_mm"], colors=list(v["colors"] or []),
+        ) for v in await (await conn.execute(
+            "SELECT * FROM catalog.product_plates WHERE sku = %s ORDER BY pieces, created_at", (cmd.sku,))).fetchall()
+            if row["sliced"] and local_path(v["file_uri"]).is_file()]
         await self.emit(conn, ModelReady(
             order_id=cmd.order_id, item_id=cmd.item_id, artifact_uri=row["file_uri"], source_uri=row["file_uri"],
             footprint_mm=(row["footprint_w"], row["footprint_d"]), est_grams=row["est_grams"],
             est_minutes=row["est_minutes"], sliced=row["sliced"], printer_model=row["printer_model"],
-            filament_count=row["filament_count"], max_z_mm=row["max_z_mm"],
+            filament_count=row["filament_count"], max_z_mm=row["max_z_mm"], pieces=row["pieces"], plates=plates,
         ), cause=env)

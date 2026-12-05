@@ -34,6 +34,7 @@ async function send(page: Page, name: string, body: object, key?: string) {
 }
 
 async function importProduct(page: Page, sku: string, name: string) {
+  await page.getByTestId('add-model').click()
   await page.getByTestId('import-3mf').click()
   const dialog = page.getByTestId('product-dialog')
   await dialog.getByTestId('file').setInputFiles(fixture('easel-with-preview.3mf'))

@@ -407,6 +407,7 @@ test.describe('instant catalog', () => {
     await expect(page.getByRole('heading', { name: 'High-Demand Instant-Print Catalog' })).toBeVisible()
 
     // the gateway reads the file and says what it holds; the personalization agent keeps it
+    await page.getByTestId('add-model').click()
     await page.getByTestId('import-3mf').click()
     const dialog = page.getByTestId('product-dialog')
     await dialog.getByTestId('file').setInputFiles(fileURLToPath(new URL('./fixtures/slab-easel.3mf', import.meta.url)))

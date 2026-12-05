@@ -42,6 +42,7 @@ test.afterAll(async ({ browser }) => {
 
 test('a MakerWorld link and its 3MF: details from the file, switched off for its licence', async ({ page }) => {
   await signIn(page)
+  await page.getByTestId('add-model').click()
   await page.getByTestId('import-link').click()
   const dialog = page.getByTestId('product-dialog')
   await expect(dialog.getByTestId('link-url')).toBeFocused()
@@ -95,6 +96,7 @@ test('switching it on needs the owner’s word on the commercial rights, which i
 test('a Thingiverse link fills the form from the connector (fake mode)', async ({ page }) => {
   await signIn(page)
   await send(page, 'integrations.configure', { connector_id: 'thingiverse', enabled: true, mode: 'fake' })
+  await page.getByTestId('add-model').click()
   await page.getByTestId('import-link').click()
   const dialog = page.getByTestId('product-dialog')
   await dialog.getByTestId('link-url').fill('https://www.thingiverse.com/thing:4321/files')

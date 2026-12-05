@@ -42,6 +42,7 @@ export interface CatalogProduct {
   rights_confirmed_by?: string | null
   print?: PrintReadiness // can one piece print now, and if not, why (gateway: fleet/readiness.py)
   print_job?: PrintJob | null // the newest open job of this SKU
+  plates?: import('./printPlan').ProductPlate[] // its prepared plates: one per number of pieces in each print (M4)
 }
 
 export interface PrintReadiness {
@@ -274,4 +275,23 @@ export function skuFromName(name: string): string {
     .replace(/[^A-Z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 32)
+}
+
+// Products › filter chips (M4): All · Ready to print · Needs your input · Needs preparing.
+export type ProductFilter = 'all' | 'ready' | 'input' | 'preparing'
+export const PRODUCT_FILTERS: { key: ProductFilter; label: string }[] = [
+  { key: 'all', label: 'products.all' },
+  { key: 'ready', label: 'products.ready' },
+  { key: 'input', label: 'products.needsInput' },
+  { key: 'preparing', label: 'products.needsPreparing' },
+]
+
+/** A draft: new from Bambu Studio or an upload, switched off and without a price yet. */
+export const isDraft = (p: Pick<CatalogProduct, 'active' | 'price_agorot'>) => !p.active && !p.price_agorot
+
+export function productFilter(p: Pick<CatalogProduct, 'active' | 'price_agorot' | 'sliced'>, f: ProductFilter): boolean {
+  if (f === 'ready') return p.active && p.sliced
+  if (f === 'input') return !p.active || !p.price_agorot
+  if (f === 'preparing') return !p.sliced
+  return true
 }

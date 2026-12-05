@@ -17,6 +17,7 @@ import {
   type Sort,
   type Upload,
 } from '@/lib/catalog'
+import { planUrl, type PrintPlan } from '@/lib/printPlan'
 
 const BATCH_KEY = 'pf.catalog.batch'
 const INACTIVE_KEY = 'pf.catalog.showInactive'
@@ -181,5 +182,14 @@ export const useCatalog = defineStore('catalog', () => {
     studio: () => api<StudioState>('/api/v1/catalog/studio'),
     /** Print one piece now: a stock order of 1, scheduled at once (the gateway refuses a file no printer can print). */
     printNow: (sku: string) => command('catalog.batch', { items: [{ product: 'catalog', sku, quantity: 1 }], notes: 'Print' }),
+    /** The Print dialog: N pieces in a colour loaded on a printer, with a chosen number in each print (null: the
+     *  farm chooses). Only what differs from the catalog is sent. */
+    print: (sku: string, o: { quantity: number; color?: string; per_plate?: number | null }) => {
+      const item: Record<string, unknown> = { product: 'catalog', sku, quantity: o.quantity }
+      if (o.color) item.color = o.color
+      if (o.per_plate) item.per_plate = o.per_plate
+      return command('catalog.batch', { items: [item], notes: 'Print' })
+    },
+    plan: (sku: string, quantity: number, perPlate: number | null) => api<PrintPlan>(planUrl(sku, quantity, perPlate)),
   }
 })
