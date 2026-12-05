@@ -2,6 +2,7 @@
 // Store orders (Wave 2 / W2-A): orders from the online stores (Shopify). The "map this" queue first (a store SKU
 // that is not one of our products yet: say once what it is and every waiting order comes in), then every store
 // order with what became of it, the SKU map, and the tracking sent back. Words from the i18n catalogue.
+import { FILAMENT_COLORS } from '@/lib/colors'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
@@ -32,7 +33,7 @@ onMounted(async () => {
   }
 })
 
-const COLORS = ['black', 'white', 'grey', 'red', 'blue', 'green', 'yellow', 'orange', 'purple', 'pink', 'gold', 'silver']
+const COLORS: readonly string[] = FILAMENT_COLORS   // the names printers report (lib/colors.ts)
 const MATERIALS = ['PLA', 'PETG', 'ABS', 'ASA', 'TPU']
 
 // one form per queue entry, prefilled: a nameplate when customers typed a property, else a catalog SKU

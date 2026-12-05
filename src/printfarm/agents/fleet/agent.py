@@ -64,6 +64,10 @@ class FleetAgent(Agent):
         self._tz = ZoneInfo(self.settings.business_tz)
         self._mstate: dict[tuple[str, str], str] = {}
         async with self.db.tx() as conn:
+            # A printer no longer in the fleet file is not driven by telemetry: it must never look online to the
+            # scheduler (its row stays, for history).
+            await conn.execute("UPDATE fleet.printers SET online = false, updated_at = now() "
+                               "WHERE online AND NOT (printer_id = ANY(%s))", ([p.id for p in self.fleet.printers],))
             for p in self.fleet.printers:
                 loaded = [list(f) for f in p.loaded()] if p.ams_slots else []
                 await conn.execute(

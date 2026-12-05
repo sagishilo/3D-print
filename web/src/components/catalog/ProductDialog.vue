@@ -3,6 +3,7 @@
 // says what it holds (sliced? time and weight from the slicer, footprint); the personalization agent then checks it
 // again and keeps it. Grams and minutes are typed in only for an unsliced model. The product image is the 3MF's own
 // preview, or a picture uploaded here (kept when a new 3MF comes); the owner can delete a product nothing refers to.
+import { FILAMENT_COLORS } from '@/lib/colors'
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -41,7 +42,7 @@ const auth = useAuth()
 const actions = useProductActions()
 const { t } = useI18n()
 
-const COLORS = ['black', 'white', 'grey', 'red', 'blue', 'green', 'gold', 'clear']
+const COLORS: readonly string[] = FILAMENT_COLORS   // the names printers report (lib/colors.ts)
 const p = props.product
 const form = reactive({
   sku: p?.sku ?? '',

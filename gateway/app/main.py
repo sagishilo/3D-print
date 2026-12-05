@@ -212,6 +212,8 @@ async def command(name: str, request: Request, claims: dict = Depends(auth.requi
         body = await catalog.resolve_lines(request.app.state.db, body)
     if name == "catalog.delete":
         await catalog.check_delete(request.app.state.db, body)
+    if name == "catalog.batch":
+        await catalog.check_batch(request.app.state.db, body)
     return await _dispatch(request, name, body, claims)
 
 

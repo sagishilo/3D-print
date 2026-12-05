@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // New manual order: customer, channel, due date, line items with prices, discount and shipping. The total is
 // previewed here with the same rules the coordinator applies (contracts/orders.py); the coordinator decides.
+import { FILAMENT_COLORS } from '@/lib/colors'
 import { computed, onMounted, reactive, ref } from 'vue'
 
 import Icon from '@/components/ui/Icon.vue'
@@ -18,7 +19,7 @@ const toasts = useToasts()
 const catalog = useCatalog()
 const skus = computed(() => catalog.products.filter((p) => p.active))
 
-const COLORS = ['black', 'white', 'red', 'blue', 'green', 'gold', 'grey']
+const COLORS: readonly string[] = FILAMENT_COLORS   // the names printers report (lib/colors.ts)
 const form = reactive({
   customer_name: '',
   customer_ref: '',

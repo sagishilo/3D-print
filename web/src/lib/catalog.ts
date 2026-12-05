@@ -39,6 +39,22 @@ export interface CatalogProduct {
   licence_label?: string
   trademarks?: string[] // brand words in its name: a file licence is no brand licence
   rights_confirmed_by?: string | null
+  print?: PrintReadiness // can one piece print now, and if not, why (gateway: fleet/readiness.py)
+  print_job?: PrintJob | null // the newest open job of this SKU
+}
+
+export interface PrintReadiness {
+  state: 'ready' | 'waits' | 'blocked'
+  message: string // the server's sentence ("Prints now on bambu-a1-mini"); Hebrew through the dictionary
+  printer_id: string | null
+  printers: { printer_id: string; ok: boolean; reason: string }[]
+}
+
+export interface PrintJob {
+  order_id: string
+  status: 'queued' | 'scheduled' | 'printing'
+  printer_id: string | null
+  started_at: string | null
 }
 
 export type LicenceStatus = 'commercial' | 'non_commercial' | 'unknown'

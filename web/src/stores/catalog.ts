@@ -177,5 +177,7 @@ export const useCatalog = defineStore('catalog', () => {
     link: (url: string) => api<LinkInfo>(`/api/v1/catalog/link?url=${encodeURIComponent(url)}`),
     references: (sku: string) => api<ProductReferences>(`/api/v1/catalog/products/${encodeURIComponent(sku)}/references`),
     remove: (sku: string) => command('catalog.delete', { sku }),
+    /** Print one piece now: a stock order of 1, scheduled at once (the gateway refuses a file no printer can print). */
+    printNow: (sku: string) => command('catalog.batch', { items: [{ product: 'catalog', sku, quantity: 1 }], notes: 'Print' }),
   }
 })

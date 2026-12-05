@@ -14,7 +14,10 @@ import { useNiche } from '@/stores/niche'
 import { useAuth } from '@/stores/auth'
 
 const props = defineProps<{ product: CatalogProduct; qty: number; bed: [number, number] }>()
-const emit = defineEmits<{ add: [qty: number]; qty: [qty: number]; slice: []; edit: []; active: [on: boolean] }>()
+const emit = defineEmits<{ add: [qty: number]; qty: [qty: number]; slice: []; edit: []; active: [on: boolean]; print: [] }>()
+// Print: one piece now. Blocked (no printer can print this file) or switched off: the button is off and the line says why.
+const canPrint = computed(() => props.product.active && props.product.print?.state !== 'blocked')
+const job = computed(() => props.product.print_job ?? null)
 const { t } = useI18n()
 const auth = useAuth()
 // A picture that fails to load (removed meanwhile) falls back to the footprint drawing.
@@ -113,9 +116,28 @@ const part = computed(() => {
         </label>
         <button type="button" class="btn btn-sm btn-ok" :data-testid="`in-batch-${product.sku}`" title="Remove from the batch" @click="emit('qty', 0)">In batch ✓</button>
       </template>
-      <button v-can="'operator'" v-else type="button" class="btn btn-sm btn-primary" :disabled="!product.active" :data-testid="`add-${product.sku}`" data-tour="sku-add" :title="`adds ${suggested}: sold this week minus stock in production`" @click="emit('add', suggested)">
+      <button v-can="'operator'" v-else type="button" class="btn btn-sm" :disabled="!canPrint" :data-testid="`add-${product.sku}`" data-tour="sku-add" :title="`adds ${suggested}: sold this week minus stock in production`" @click="emit('add', suggested)">
         <Icon name="plus" :size="14" />Add to batch
       </button>
+    </div>
+
+    <div class="print-row" :data-testid="`print-row-${product.sku}`">
+      <button v-can="'operator'" type="button" class="btn btn-primary print" :disabled="!canPrint" :aria-label="t('catalog.printLabel', { sku: product.sku })" :title="canPrint ? '' : product.print?.message" :data-testid="`print-${product.sku}`" @click="emit('print')">
+        <Icon name="play" :size="14" />{{ t('catalog.print') }}
+      </button>
+      <p class="print-status" :class="job ? 'job' : product.print?.state" role="status" :data-testid="`print-status-${product.sku}`">
+        <template v-if="job">
+          <b v-if="job.status === 'printing'">{{ t('catalog.printing', { printer: job.printer_id ?? '' }) }}</b>
+          <b v-else-if="job.status === 'scheduled'">{{ t('catalog.sending', { printer: job.printer_id ?? '' }) }}</b>
+          <template v-else>
+            <b>{{ t('catalog.queued') }}</b>
+            <span v-if="product.print && product.print.state !== 'ready'">{{ product.print.message }}</span>
+          </template>
+          <RouterLink class="small" to="/orders">{{ t('catalog.followOrder') }}</RouterLink>
+        </template>
+        <template v-else-if="!product.active"><span>{{ t('catalog.printOff') }}</span></template>
+        <template v-else-if="product.print"><span>{{ product.print.message }}</span></template>
+      </p>
     </div>
   </article>
 </template>
@@ -199,6 +221,36 @@ const part = computed(() => {
 .chip.ok {
   color: var(--ok);
   border-color: var(--ok);
+}
+.print-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.print-row .print {
+  width: 100%;
+  justify-content: center;
+}
+.print-status {
+  margin: 0;
+  font-size: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  align-items: baseline;
+  color: var(--muted);
+}
+.print-status.ready {
+  color: var(--ok);
+}
+.print-status.waits {
+  color: var(--warn);
+}
+.print-status.blocked {
+  color: var(--danger);
+}
+.print-status.job b {
+  color: var(--accent);
 }
 .sale {
   display: inline-flex;

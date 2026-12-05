@@ -28,8 +28,9 @@ async def agent():
             await conn.execute(f"DELETE FROM {t}")
         await conn.execute("DELETE FROM fleet.printers WHERE printer_id = %s", (P,))
         await conn.execute("DELETE FROM messaging.outbox WHERE producer = 'fleet'")
+    # simulated: these tests queue model-only (unsliced) jobs, which a real printer never takes (policy.unfit)
     fleet = FleetCfg(printers=[PrinterCfg(id=P, vendor="bambu", bed_mm=(256, 256), nozzle_mm=0.4, material="PLA",
-                                          color="black")], materials=[], spools=[])
+                                          color="black", simulated=True)], materials=[], spools=[])
     a = FleetAgent(None, db, Settings(database_url=DB_URL), fleet)
     a.spawn = lambda coro: coro.close()                 # no background scheduler: the test drives it
     await a.on_start()

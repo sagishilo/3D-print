@@ -84,3 +84,16 @@ def test_telemetry_sends_the_filament_only_when_it_changes():
     off.adapters["a1"].raw.update(A1_REPORT)
     asyncio.run(off._filament_changed("a1"))
     assert off.sent == []                                            # simulators and fleet.toml-only printers
+
+
+def test_the_dashboard_offers_every_colour_a_printer_can_report():
+    """A job only goes to a printer loaded with its colour: a reported colour the dashboard cannot pick (brown on the
+    A1 mini, 2026-12-05) would leave that printer without work."""
+    import re
+    from pathlib import Path
+
+    from printfarm.filament import NAMES
+
+    ts = (Path(__file__).resolve().parents[1] / "web/src/lib/colors.ts").read_text(encoding="utf-8")
+    listed = re.findall(r"'([a-z]+)'", ts[ts.index("FILAMENT_COLORS"):])
+    assert tuple(listed) == NAMES

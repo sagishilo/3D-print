@@ -98,3 +98,21 @@ def test_a_run_writes_the_files_and_the_code_only_to_cameras_env(tmp_path, monke
         assert "Ab345678" not in (tmp_path / rel).read_text(encoding="utf-8"), rel
     assert "FLEET_FILE=fleet.local.toml" in (tmp_path / ".env").read_text(encoding="utf-8")
     assert not list(tmp_path.rglob("*.tmp"))
+
+
+def test_a_skipped_printer_keeps_its_entry_and_edits_stay(tmp_path):
+    """2026-12-05: re-running the script for the A1 mini only (Enter on the A1) dropped the A1 from the fleet file."""
+    template = (ROOT / "config/fleet.toml").read_text(encoding="utf-8")
+    a1, mini = found()
+    first = cp.render_fleet(template, [a1, mini]) + '\n[[materials]]\nmaterial = "PLA"\ncolor = "brown"\n' \
+        'grams_per_spool = 1000\ncost_per_spool_agorot = 8500\nlead_time_days = 3\nsafety_stock_days = 7\n' \
+        'baseline_daily_grams = 50\nauto_approve_limit_agorot = 0\n'
+    moved = cp.Found(cp.PRINTERS[1], "192.168.1.52", mini.serial, mini.code, mini.mqtt_fp, mini.ftp_fp, "")
+    again = cp.render_fleet(template, [moved], first)
+    assert again.count(cp.HEADER) == 1
+    path = tmp_path / "fleet.local.toml"
+    path.write_text(again, encoding="utf-8")
+    p = {x.id: x for x in FleetCfg.load(path).printers}
+    assert p["bambu-a1"].host == "192.168.1.41" and p["bambu-a1"].tls_fingerprint == FP1      # kept
+    assert p["bambu-a1-mini"].host == "192.168.1.52"                                          # updated
+    assert any(m.color == "brown" for m in FleetCfg.load(path).materials)                      # your edit stays

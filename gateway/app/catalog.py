@@ -11,6 +11,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 
+from printfarm.agents.fleet.policy import qprinter
+from printfarm.agents.fleet.readiness import PrinterNow, check, product_job
 from printfarm.agents.personalization.catalog import BatchItem, InvalidThreeMf, estimate_batch, inspect_3mf
 from printfarm.contracts import new_message
 from printfarm.contracts.catalog import (
@@ -42,6 +44,7 @@ PRODUCTS_SQL = f"""
          p.footprint_w, p.footprint_d, p.est_grams, p.est_minutes, p.estimated, p.active, p.created_at, p.updated_at,
          p.updated_by, p.niche, p.post_minutes, img.sha256 AS image_sha, img.source AS image_source,
          p.source_url, p.source_site, p.source_id, p.designer, p.licence, p.rights_confirmed_by, p.rights_confirmed_at,
+         p.filament_count, p.max_z_mm,
          coalesce((SELECT json_agg(t.niche ORDER BY t.niche) FROM catalog.product_tags t WHERE t.sku = p.sku), '[]')
            AS tags,
          coalesce((SELECT f.on_hand - f.reserved FROM coordinator.finished_goods f WHERE f.sku = p.sku), 0) AS on_shelf,
@@ -68,6 +71,52 @@ PRODUCTS_SQL = f"""
 
 
 IN_NICHE = "(p.niche = %s OR EXISTS (SELECT 1 FROM catalog.product_tags t WHERE t.sku = p.sku AND t.niche = %s))"
+
+
+# ------------------------------------------------------------ can it print now (Catalog: Print, and its status line)
+
+PRINTERS_NOW_SQL = ("SELECT printer_id, material, color, bed_w, bed_d, online, busy, bed_clear, calibrating, auto_eject, "
+                    "plates_left, model, max_z, ams_slots, loaded, simulated FROM fleet.printers ORDER BY printer_id")
+# The open job of each SKU (newest first): what Print started, and where it is.
+JOBS_NOW_SQL = ("SELECT DISTINCT ON (j.product_type) j.product_type AS sku, j.order_id, j.status, pl.printer_id, "
+                "pl.started_at FROM fleet.jobs j LEFT JOIN fleet.plates pl ON pl.plate_id = j.plate_id "
+                "WHERE j.status IN ('queued', 'scheduled', 'printing') ORDER BY j.product_type, j.created_at DESC")
+
+
+async def printers_now(db) -> list[PrinterNow]:
+    """Every printer as the scheduler sees it now, with why it takes no plate (schedule.why_not, or busy)."""
+    from datetime import UTC, datetime
+
+    from .schedule import maintenance_rows, why_not
+
+    rows = await db.fetchall(PRINTERS_NOW_SQL)
+    blocked = {t["printer_id"] for t in await maintenance_rows(db, datetime.now(UTC)) if t["blocks"]} if rows else set()
+    now = datetime.now(UTC)
+    out = []
+    for r in rows:
+        reason = why_not(r, blocked) or ("busy" if r["busy"] else "")
+        out.append(PrinterNow(qprinter(r, now), reason))
+    return out
+
+
+def readiness(row: dict, printers: list[PrinterNow]) -> dict:
+    return check(product_job(row), printers, active=bool(row.get("active", True))).as_dict()
+
+
+async def check_batch(db, body: dict) -> None:
+    """catalog.batch (Print, Queue batch): a SKU no printer can print as it is (not sliced, wrong model, too big...)
+    is refused at once with what to fix, instead of a job that waits forever. One that only waits (a colour to load,
+    a bed to clear, a printer to switch on) is queued."""
+    items = body.get("items")
+    skus = [i.get("sku") for i in items if isinstance(i, dict)] if isinstance(items, list) else []
+    skus = [s for s in skus if isinstance(s, str) and valid_sku(s)]
+    if not skus:
+        return
+    rows = await db.fetchall("SELECT * FROM catalog.products WHERE sku = ANY(%s)", (skus,))
+    printers = await printers_now(db)
+    blocked = [(r["sku"], r2["message"]) for r in rows if (r2 := readiness(r, printers))["state"] == "blocked"]
+    if blocked:
+        raise HTTPException(409, "; ".join(f"{sku}: {msg}" for sku, msg in blocked))
 
 
 def _product(row: dict) -> dict:
@@ -101,7 +150,17 @@ async def products(request: Request, category: str | None = None, sort: str = "d
         where.append("p.category = %s")
         params.append(category)
     sql = PRODUCTS_SQL + (f" WHERE {' AND '.join(where)}" if where else "") + f" ORDER BY {SORTS[sort]}"
-    rows = [_product(r) for r in await request.app.state.db.fetchall(sql, tuple(params))]
+    db = request.app.state.db
+    raw = await db.fetchall(sql, tuple(params))
+    printers = await printers_now(db) if raw else []
+    jobs = {j["sku"]: j for j in await db.fetchall(JOBS_NOW_SQL)} if raw else {}
+    rows = []
+    for r in raw:
+        ready = readiness(r, printers)
+        job = jobs.get(r["sku"])
+        rows.append({**_product(r), "print": ready, "print_job": {
+            "order_id": job["order_id"], "status": job["status"], "printer_id": job["printer_id"],
+            "started_at": job["started_at"]} if job else None})
     counts = await request.app.state.db.fetchall(
         "SELECT category, count(*) AS n FROM catalog.products AS p" + (f" WHERE {' AND '.join(base)}" if base else "")
         + " GROUP BY category", (scope, scope) if scope else ())

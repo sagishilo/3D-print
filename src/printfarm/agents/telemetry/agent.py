@@ -123,6 +123,10 @@ class TelemetryAgent(Agent):
             for r in await (await conn.execute(
                     "SELECT printer_id, plate_id FROM telemetry.print_sessions WHERE finished_at IS NULL")).fetchall():
                 self.lost.opened(r["printer_id"], r["plate_id"])
+        # Offline until each printer actually connects: a previous run's "online" must not let the scheduler send a
+        # plate to a printer this run cannot reach or log in to (adapters announce "online" on their first session).
+        for cfg in self.fleet.printers:
+            await self.emit_now(PrinterConnectivity(printer_id=cfg.id, online=False))
         for cfg in self.fleet.printers:
             pid = cfg.id
             self.detectors[pid] = DetectorSet()

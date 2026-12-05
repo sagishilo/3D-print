@@ -111,19 +111,25 @@ def fill_block(template: str, key: str, values: dict[str, str]) -> str:
     return f"# >>> {key}\n" + "\n".join(out + extra) + f"\n# <<< {key}\n"
 
 
-def render_fleet(template: str, found: list[Found]) -> str:
-    """config/fleet.toml with the given printers' blocks filled in; everything else exactly as the template."""
-    text = template
+HEADER = ("# Your farm's fleet file, written by scripts/connect_printers.py (ignored by git: it holds your printers'\n"
+          "# addresses, serials and certificate fingerprints). Edit freely; run the script again after a printer reset.\n\n")
+
+
+def render_fleet(template: str, found: list[Found], existing: str | None = None) -> str:
+    """The fleet file with the given printers' blocks filled in from the template. Built on the existing
+    config/fleet.local.toml when there is one, so a printer skipped this time keeps its entry (and your edits, such as
+    [[materials]], stay); otherwise on config/fleet.toml."""
+    text = existing[len(HEADER):] if existing and existing.startswith(HEADER) else (existing or template)
     for f in found:
         values = {"host": f.host, "serial": f.serial, "filament_from_printer": "true",
                   "tls_fingerprint": f'"{f.mqtt_fp}"' if f.mqtt_fp else "",
                   "ftp_tls_fingerprint": f'"{f.ftp_fp}"' if f.ftp_fp and f.ftp_fp != f.mqtt_fp else ""}
         block = fill_block(template, f.printer.key, values)
-        text = re.sub(rf"^# >>> {re.escape(f.printer.key)}\n.*?^# <<< {re.escape(f.printer.key)}\n", lambda _m, b=block: b, text,
-                      count=1, flags=re.S | re.M)
-    header = ("# Your farm's fleet file, written by scripts/connect_printers.py (ignored by git: it holds your printers'\n"
-              "# addresses, serials and certificate fingerprints). Edit freely; run the script again after a printer reset.\n\n")
-    return header + text
+        marker = rf"^# >>> {re.escape(f.printer.key)}\n.*?^# <<< {re.escape(f.printer.key)}\n"
+        if not re.search(marker, text, flags=re.S | re.M):
+            raise ValueError(f"the fleet file has no '# >>> {f.printer.key}' block: restore it from config/fleet.toml")
+        text = re.sub(marker, lambda _m, b=block: b, text, count=1, flags=re.S | re.M)
+    return HEADER + text
 
 
 def merge_env(text: str, updates: dict[str, str]) -> str:
@@ -233,7 +239,9 @@ def main(argv: list[str] | None = None) -> int:
         print("Nothing to write.")
         return 1
     template = (ROOT / "config/fleet.toml").read_text(encoding="utf-8")
-    write(ROOT / "config/fleet.local.toml", render_fleet(template, found), args.dry_run)
+    local = ROOT / "config/fleet.local.toml"
+    previous = local.read_text(encoding="utf-8") if local.exists() else None
+    write(local, render_fleet(template, found, previous), args.dry_run)
     cam_path = ROOT / "cameras.env"
     existing = cam_path.read_text(encoding="utf-8") if cam_path.exists() else (ROOT / "cameras.env.example").read_text("utf-8")
     write(cam_path, merge_env(existing, camera_env(found, existing)), args.dry_run)

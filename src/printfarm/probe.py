@@ -52,6 +52,21 @@ def _ftps_login(cfg: PrinterCfg, timeout: float = 10.0) -> str:
             ftp.close()
 
 
+def no_report_hint(serial: str, stage: str, wait_s: float) -> str:
+    """What to check when no status report came, by the step the MQTT session was stuck at (pure; tests)."""
+    head = f"no status report in {wait_s:.0f} s"
+    if stage.startswith("connecting"):
+        return (f"{head}, stuck {stage}: the printer did not accept the MQTT connection. Check the access code, and "
+                "that LAN Only Mode and Developer Mode are on; close Bambu Studio / Handy if they are connected")
+    if stage.startswith("subscribing"):
+        return (f"{head}, stuck {stage}: the login worked but the printer refused the report topic. Check the serial "
+                f"({serial}): Settings > Device, all 15 characters")
+    if stage.startswith("requesting") or stage.startswith("reading"):
+        return (f"{head}, stuck {stage}: connected and subscribed, but the printer sent nothing. Check the serial "
+                f"({serial}) and that Developer Mode is on")
+    return f"{head}: check the serial ({serial}) and the access code; Developer Mode on (Settings > LAN Only Mode)?"
+
+
 def summarize(raw: dict, firmware: str | None) -> list[str]:
     """What the farm will see from one report (pure; tests/test_probe.py)."""
     out = [f"  firmware {firmware or '?'} · state {raw.get('gcode_state', '?')} · nozzle {raw.get('nozzle_temper', '?')}°C"
@@ -87,8 +102,9 @@ async def probe(cfg: PrinterCfg, wait_s: float = WAIT_S) -> bool:
         try:
             fp = await asyncio.to_thread(cert_fingerprint, cfg.host, cfg.port)
         except OSError as exc:
-            print(_line(False, f"MQTT port {cfg.port} not reachable ({type(exc).__name__}): printer on, LAN Only Mode "
-                               "on, same network as this PC?"))
+            print(_line(False, f"{cfg.host} does not answer on {cfg.port} ({type(exc).__name__}): the printer is not on "
+                               "the network now. Is it on and awake, on Wi-Fi, still at this IP (Settings > Network)? "
+                               "A DHCP reservation in the router keeps its IP fixed"))
             return False
         if cfg.tls_fingerprint and fp != cfg.tls_fingerprint:
             print(_line(False, f"certificate {fp[:23]}… is not the recorded {cfg.tls_fingerprint[:23]}…: another "
@@ -118,8 +134,7 @@ async def probe(cfg: PrinterCfg, wait_s: float = WAIT_S) -> bool:
             print(line)
     except TimeoutError:
         ok = False
-        print(_line(False, f"no status report in {wait_s:.0f} s: check the serial ({cfg.serial}) and the access code; "
-                           "Developer Mode on (Settings > LAN Only Mode)?"))
+        print(_line(False, no_report_hint(cfg.serial, getattr(adapter, "stage", ""), wait_s)))
     except PinMismatch as exc:
         ok = False
         print(_line(False, str(exc)))

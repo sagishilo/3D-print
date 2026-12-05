@@ -240,3 +240,45 @@ def test_an_upsert_link_is_checked_and_made_canonical():
     with pytest.raises(ValueError, match="MakerWorld, Printables or Thingiverse"):
         build_command("catalog.upsert", {"sku": "HOOK-A", "name": "Hook", "price_agorot": 2500,
                                          "source_url": "https://evil.example/x"}, "admin", KEY)
+
+
+# ---------------------------------------------------------------- Print: can it print now, and why not
+
+MINI_ROW = {"printer_id": "bambu-a1-mini", "material": "PLA", "color": "brown", "bed_w": 180, "bed_d": 180,
+            "online": True, "busy": False, "bed_clear": True, "calibrating": False, "auto_eject": False,
+            "plates_left": 0, "model": "a1-mini", "max_z": 180, "ams_slots": 0, "loaded": [], "simulated": False}
+CUBE = {**PRODUCT, "sku": "CUBE-1", "color": "brown", "sliced": True, "printer_model": "N1", "footprint_w": 20.0,
+        "footprint_d": 20.0, "filament_count": 1, "max_z_mm": 20, "sold_7d": 0, "sold_prev_7d": 0, "in_production": 0}
+
+
+def test_each_product_says_whether_it_prints_now_and_where_its_job_is(client):
+    db = client.app.state.db
+    db.rows["FROM fleet.printers ORDER BY printer_id"] = [MINI_ROW]
+    db.rows["FROM catalog.products p"] = [dict(CUBE), {**CUBE, "sku": "HOLDER-1", "color": "yellow", "sliced": False,
+                                                 "printer_model": None}]
+    db.rows["DISTINCT ON (j.product_type)"] = [{"sku": "CUBE-1", "order_id": "stk-1", "status": "printing",
+                                                 "printer_id": "bambu-a1-mini", "started_at": None}]
+    cube, holder = client.get("/api/v1/catalog/products").json()["products"]
+    assert cube["print"]["state"] == "ready" and cube["print"]["message"] == "Prints now on bambu-a1-mini"
+    assert cube["print_job"] == {"order_id": "stk-1", "status": "printing", "printer_id": "bambu-a1-mini",
+                                 "started_at": None}
+    assert holder["print"]["state"] == "blocked" and "not sliced" in holder["print"]["message"]
+    assert holder["print_job"] is None
+
+
+def test_print_refuses_a_file_no_printer_can_print_and_queues_one_that_waits(client):
+    db = client.app.state.db
+    db.rows["FROM fleet.printers ORDER BY printer_id"] = [{**MINI_ROW, "bed_clear": False}]
+    db.rows["SELECT sku, name, material"] = [{**CUBE, "sku": "HOLDER-1", "color": "yellow", "sliced": False}]
+    db.rows["SELECT * FROM catalog.products WHERE sku = ANY"] = [{**CUBE, "sku": "HOLDER-1", "color": "yellow",
+                                                                  "sliced": False, "printer_model": None}]
+    body = {"items": [{"product": "catalog", "sku": "HOLDER-1", "quantity": 1}]}
+    r = client.post("/api/v1/commands/catalog.batch", headers={**csrf(client), "Idempotency-Key": KEY}, json=body)
+    assert r.status_code == 409 and "HOLDER-1: No printer can print this file: not sliced" in r.json()["detail"]
+    assert not client.app.state.bus.js.published                        # nothing queued to wait forever
+    # sliced for the mini: it only waits for the bed to be cleared, so it is queued
+    db.rows["SELECT sku, name, material"] = [dict(CUBE)]
+    db.rows["SELECT * FROM catalog.products WHERE sku = ANY"] = [dict(CUBE)]
+    body["items"][0]["sku"] = "CUBE-1"
+    ok = client.post("/api/v1/commands/catalog.batch", headers={**csrf(client), "Idempotency-Key": KEY}, json=body)
+    assert ok.status_code == 202

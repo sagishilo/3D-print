@@ -89,8 +89,9 @@ export const useLive = defineStore('live', () => {
     if (d.kind.startsWith('inventory.') || d.kind === 'fleet.plate.scheduled' || d.kind === 'fleet.plate.finished') useInventory().reloadSoon()
     if (d.kind === 'inventory.alert.raised' && data.severity !== 'info') toasts.push({ tone: 'warn', title: data.alert_kind === 'low_item' ? 'Parts & packaging' : 'Filament', text: d.text }, 10000)
     if (d.kind.startsWith('finance.') || d.kind.startsWith('order.payment.') || d.kind === 'order.order.shipped') useFinance().reloadSoon()
-    if (d.kind.startsWith('catalog.') || d.kind === 'order.order.created' || d.kind === 'order.order.shipped' ||
-      d.kind === 'fleet.plate.scheduled' || d.kind === 'inventory.spool.adjusted') useCatalog().reloadSoon()
+    if (d.kind.startsWith('catalog.') || d.kind.startsWith('order.order.') || d.kind.startsWith('fleet.') ||
+      d.kind.startsWith('printer.print.') || d.kind === 'printer.connection.changed' || d.kind === 'printer.filament.changed' ||
+      d.kind === 'inventory.spool.adjusted') useCatalog().reloadSoon()   // Print's status line follows the job and printers
     if (d.kind === 'catalog.product.rejected')
       toasts.error(data.action === 'slice' ? `${data.sku} not sliced` : data.action === 'delete' ? t('catalog.notDeleted', { sku: data.sku })
         : data.action === 'active' ? t('catalog.notSwitched', { sku: data.sku }) : `${data.sku} not saved`, String(data.reason))

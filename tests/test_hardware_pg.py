@@ -137,3 +137,16 @@ async def test_the_printer_reports_its_filament_and_the_scheduler_follows(db):
         ev = PrinterFilamentChanged(printer_id=MINI, external=FilamentSlot(slot=254, material="PETG", color="#0A2989FF"))
         await plain.filament_changed(new_message(ev, source="/test"), ev, conn)
     assert (await rows(db, "SELECT color FROM fleet.printers WHERE printer_id = %s", MINI))[0]["color"] == "black"
+
+
+async def test_a_printer_taken_out_of_the_fleet_file_is_offline(db):
+    from printfarm.config import FleetCfg
+
+    await start(db, fleet_cfg())
+    async with db.tx() as conn:
+        await conn.execute("UPDATE fleet.printers SET online = true WHERE printer_id = ANY(%s)", ([A1, MINI],))
+    only_mini = FleetCfg(printers=[p for p in fleet_cfg().printers if p.id == MINI], materials=[], spools=[])
+    await start(db, only_mini)
+    rows_ = {r["printer_id"]: r["online"] for r in await rows(db, "SELECT printer_id, online FROM fleet.printers "
+                                                                   "WHERE printer_id = ANY(%s)", [A1, MINI])}
+    assert rows_ == {A1: False, MINI: True}

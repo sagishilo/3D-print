@@ -59,6 +59,22 @@ async function slice(p: CatalogProduct) {
   }
 }
 
+/** One piece now. Ready: no question. Waits: say what it waits for, then queue. Blocked: the button is off. */
+async function printNow(p: CatalogProduct) {
+  const r = p.print
+  if (r?.state === 'waits') {
+    const ok = await confirm.ask({ title: t('catalog.printWaitsTitle', { sku: p.sku }), text: r.message, confirmLabel: t('catalog.printQueue') })
+    if (!ok) return
+  }
+  try {
+    await catalog.printNow(p.sku)
+    toasts.ok(t(r?.state === 'ready' ? 'catalog.printSent' : 'catalog.printQueued', { sku: p.sku }), r?.message ?? '')
+    catalog.reloadSoon()
+  } catch (err) {
+    toasts.error(t('catalog.printFailed', { sku: p.sku }), errorText(err))
+  }
+}
+
 async function queue() {
   const e = est.value
   if (!e) return
@@ -138,6 +154,7 @@ async function queue() {
       @slice="slice(p)"
       @edit="dialog = { product: p }"
       @active="actions.setActive(p, $event)"
+      @print="printNow(p)"
     />
   </div>
   <EmptyState v-if="catalog.loaded && !catalog.products.length && !catalog.error && niche.current && !catalog.category" icon="tag"

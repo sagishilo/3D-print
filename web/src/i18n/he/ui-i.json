@@ -19,5 +19,21 @@
  "a Thingiverse thing id is a number": "מזהה מודל ב-Thingiverse הוא מספר",
  "switch on the {0} connector under Integrations to fill the details from the link": "כדי למלא את הפרטים מהקישור, מפעילים את החיבור {0} במסך Integrations",
  "the lookup failed ({0})": "החיפוש נכשל ({0})",
- "{0} has no public API: open the page and import its 3MF": "ל-{0} אין API ציבורי: פותחים את הדף ומייבאים את קובץ ה-3MF שלו"
+ "{0} has no public API: open the page and import its 3MF": "ל-{0} אין API ציבורי: פותחים את הדף ומייבאים את קובץ ה-3MF שלו",
+ "No printer can print this file: {0}": "אף מדפסת לא יכולה להדפיס את הקובץ הזה: {0}",
+ "No printer is connected to the farm": "אף מדפסת לא מחוברת לחווה",
+ "Prints now on {0}": "מודפס עכשיו ב-{0}",
+ "Switched off: switch it on to print it": "המוצר כבוי: מפעילים אותו כדי להדפיס",
+ "Waits for {0}: {1}": "ממתין ל-{0}: {1}",
+ "Waits: load {0} {1} on {2} (it has {3})": "ממתין: טוענים {0} {1} ב-{2} (עכשיו טעון בה {3})",
+ "it is calibrating": "היא באמצע כיול",
+ "it is offline: switch it on and check its connection": "היא לא מחוברת: מדליקים אותה ובודקים את החיבור",
+ "it is printing: it starts after the current plate": "היא מדפיסה: ההדפסה תתחיל אחרי הפלטה הנוכחית",
+ "its bed is not cleared: clear the bed and press Bed cleared": "המיטה לא פונתה: מפנים את המיטה ולוחצים Bed cleared",
+ "its plate stack is empty: refill it": "מחסנית הפלטות ריקה: ממלאים אותה",
+ "needs {0} {1} loaded (has {2})": "צריך {0} {1} טעון (טעון עכשיו {2})",
+ "not sliced": "לא עבר סלייסינג",
+ "not sliced: a real printer prints only a plate sliced for it (Bambu Studio: Export plate sliced file)": "לא עבר סלייסינג: מדפסת אמיתית מדפיסה רק פלטה שנפרסה בשבילה (Bambu Studio: Export plate sliced file)",
+ "overdue maintenance blocks it": "תחזוקה שעבר מועדה חוסמת אותה",
+ "{0} × {1} mm does not fit its {2} × {3} mm bed": "{0} × {1} מ\"מ לא נכנס במיטה שלה, {2} × {3} מ\"מ"
 }

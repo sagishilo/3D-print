@@ -85,6 +85,7 @@ class QPrinter:
     ams_slots: int = 0
     max_z: float = 0               # build height in mm; 0 = not checked
     model: str = ""                # fleet.toml model ("a1", "a1-mini", ...)
+    real: bool = False             # a real printer (not simulated): it prints only plates sliced for it
 
     def filaments(self) -> tuple[tuple[str, str], ...]:
         return self.loaded or ((self.material, self.color),)
@@ -92,6 +93,8 @@ class QPrinter:
 
 def unfit(p: QPrinter, j: QJob) -> str | None:
     """Why printer ``p`` can never print job ``j`` as it is set up now, or None when it can."""
+    if p.real and not j.whole_plate:
+        return "not sliced: a real printer prints only a plate sliced for it (Bambu Studio: Export plate sliced file)"
     if sliced_for(p.model, j.printer_model) is False:
         m = model_of_slicer_id(j.printer_model)
         return f"sliced for {m.label if m else j.printer_model}, not for this printer"
@@ -118,7 +121,8 @@ def qprinter(r: Mapping[str, Any], free_at: datetime, *, available: bool = True,
     """A fleet.printers row as the policy sees it."""
     loaded = tuple(tuple(f) for f in (r.get("loaded") or ()))
     return QPrinter(r["printer_id"], r["material"], r["color"], (r["bed_w"], r["bed_d"]), free_at, available, why_not,
-                    loaded, int(r.get("ams_slots") or 0), float(r.get("max_z") or 0), r.get("model") or "")
+                    loaded, int(r.get("ams_slots") or 0), float(r.get("max_z") or 0), r.get("model") or "",
+                    real="simulated" in r and not r["simulated"])
 
 
 def window_from(get: Callable[[str], Any]) -> Window:

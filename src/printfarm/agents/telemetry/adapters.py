@@ -127,7 +127,8 @@ class PrinterAdapter(ABC):
             except asyncio.CancelledError:
                 raise
             except Exception as exc:  # noqa: BLE001 - any transport failure -> reconnect
-                log.warning("%s: connection lost: %r", self.cfg.id, exc)
+                stage = getattr(self, "stage", "")
+                log.warning("%s: connection lost%s: %r", self.cfg.id, f" while {stage}" if stage else "", exc)
             if self.online:
                 self.online = False
                 await self.on_connection(False)
@@ -265,6 +266,9 @@ class BambuMqttAdapter(PrinterAdapter):
         self._client: aiomqtt.Client | None = None
         self._seq = itertools.count(1)
         self._replies: dict[str, str] = {}   # command -> "success" | "failed: <reason>"
+        # What the session was doing (logs and `printfarm probe` say which step failed): connecting, subscribing,
+        # requesting status, reading reports.
+        self.stage = ""
 
     def _tls(self) -> ssl.SSLContext | None:
         if not self.cfg.tls:
@@ -275,16 +279,20 @@ class BambuMqttAdapter(PrinterAdapter):
 
     async def _session(self) -> None:
         code = self.cfg.access_code()
+        self.stage = "connecting (TCP, TLS, MQTT login)"
         async with aiomqtt.Client(
             self.cfg.host, self.cfg.port,
             username="bblp" if code else None, password=code or None,
             tls_context=self._tls(), identifier=f"printfarm-{self.cfg.id}", keepalive=15,
         ) as client:
             self._client = client
+            self.stage = "subscribing to the printer's reports"
             await client.subscribe(f"device/{self.cfg.serial}/report")
             # Once per connection only: P1-series printers lag if asked for a full report more often than ~5 min.
+            self.stage = "requesting the full status"
             await self._request({"pushing": {"command": "pushall", "version": 1, "push_target": 1}})
             await self._request({"info": {"command": "get_version"}})
+            self.stage = "reading reports"
             await self._connected()
             async for message in client.messages:
                 try:
@@ -315,7 +323,10 @@ class BambuMqttAdapter(PrinterAdapter):
             v.setdefault("sequence_id", str(next(self._seq)))
             if v.get("command") in self._replies:
                 del self._replies[v["command"]]  # a reply from now on belongs to this request
-        await self._client.publish(f"device/{self.cfg.serial}/request", json.dumps(body), qos=1)
+        # QoS 0, as every working Bambu LAN client does: the printer's MQTT broker does not acknowledge QoS 1
+        # publishes (no PUBACK), so waiting for one timed out and dropped every session before the first report.
+        # A command's outcome comes back in the printer's report (``last_reply``), not from MQTT.
+        await self._client.publish(f"device/{self.cfg.serial}/request", json.dumps(body), qos=0)
 
     def last_reply(self, command: str) -> str:
         return self._replies.get(command, "")
