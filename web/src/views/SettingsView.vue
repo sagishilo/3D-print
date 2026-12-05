@@ -1,13 +1,15 @@
 <script setup lang="ts">
 // Settings, in plain words: shortcut tiles at the top, then one section each for the printers (their mode: Farm or
 // Bambu App), the filament on each printer, the Bambu Studio folder, language and display, and links to the rest
-// (notifications, backups, people; System health in Expert mode). ?printer=<id> opens on that printer.
+// (notifications, backups, people; System health in Expert mode). ?printer=<id> opens on that printer. Each Bambu
+// printer also shows its address and access code (PrinterLinkCard: the owner changes them, checked before saved).
 import { computed, nextTick, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute } from 'vue-router'
 
 import PrinterModeCard from '@/components/fleet/PrinterModeCard.vue'
 import PrinterFilament from '@/components/settings/PrinterFilament.vue'
+import PrinterLinkCard from '@/components/settings/PrinterLinkCard.vue'
 import StudioFolder from '@/components/settings/StudioFolder.vue'
 import Icon from '@/components/ui/Icon.vue'
 import { vCan } from '@/directives/can'
@@ -93,6 +95,7 @@ const links = computed(() => [
           <span class="muted small" translate="no">{{ p.model }}</span>
         </header>
         <PrinterModeCard v-if="p.vendor === 'bambu'" :printer="p" />
+        <PrinterLinkCard v-if="p.vendor === 'bambu'" :id="`address-${p.id}`" :printer="p" />
       </article>
     </div>
   </section>

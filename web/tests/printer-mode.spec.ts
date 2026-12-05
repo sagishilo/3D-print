@@ -89,7 +89,7 @@ describe('PrinterModeCard', () => {
     const w = mount(PrinterModeCard, { props: { printer: bambu({ op_mode: 'cloud', online: false, state: null }) } })
     await w.get('[data-testid=mode-to-farm]').trigger('click')
     expect(w.get('[data-testid=mode-steps]').text()).toContain('LAN Only Mode > ON')
-    expect(w.get('[data-testid=mode-steps]').text()).toContain('connect_printers.py')
+    expect(w.get('[data-testid=mode-steps]').text()).toContain('Address & access code')
     await w.get('[data-testid=mode-tick]').setValue(true)
     await w.get('[data-testid=mode-confirm]').trigger('click')
     await flushPromises()

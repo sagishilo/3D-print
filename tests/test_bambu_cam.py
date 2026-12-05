@@ -190,3 +190,23 @@ def test_a_bad_fingerprint_skips_the_camera(monkeypatch):
     monkeypatch.setenv("BAMBU_FP_MINI", "cd" * 32)
     cams = bambu_cam.load_cameras()
     assert list(cams) == ["mini"] and cams["mini"].fingerprint.startswith("CD:CD")
+
+
+def test_cameras_saved_in_settings_win_and_are_read_again_when_they_change(monkeypatch, tmp_path):
+    monkeypatch.setenv("BAMBU_CAMS", "a1=10.0.0.5")
+    monkeypatch.setenv("BAMBU_CODE_A1", "11111111")
+    monkeypatch.delenv("BAMBU_FP_A1", raising=False)
+    path = tmp_path / "cameras.json"
+    monkeypatch.setattr(bambu_cam, "LINKS_FILE", str(path))
+    monkeypatch.setattr(bambu_cam, "_links_seen", [None])
+    cams = bambu_cam.load_cameras()
+    bambu_cam.refresh(cams)                                   # no file yet: cameras.env as is
+    assert (cams["a1"].host, cams["a1"].code) == ("10.0.0.5", "11111111")
+    path.write_text(json.dumps({"a1": {"host": "10.0.0.9", "port": 6000, "code": "22222222", "fingerprint": "ab" * 32},
+                                "broken": {"host": ""}}))
+    bambu_cam.refresh(cams)
+    assert (cams["a1"].host, cams["a1"].code, cams["a1"].fingerprint[:5]) == ("10.0.0.9", "22222222", "AB:AB")
+    assert "broken" not in cams
+    first = cams["a1"]
+    bambu_cam.refresh(cams)                                   # unchanged: the same camera (its viewers stay)
+    assert cams["a1"] is first

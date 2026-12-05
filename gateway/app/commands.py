@@ -73,6 +73,7 @@ from printfarm.contracts.messages import (
     StoreOrderAction,
     UpdateFinanceSettings,
     UpdatePo,
+    UpdatePrinterLink,
     UpdateShipment,
     UpsertCatalogProduct,
     UpsertItem,
@@ -95,6 +96,11 @@ def _new_spool(data: dict, command_id: str) -> None:
     tag = str(data.get("tag") or "").strip()
     data.setdefault("spool_id", tag if tag and all(c.isalnum() or c in "_.-" for c in tag) and len(tag) <= 40
                     else f"SP-{command_id[:8].upper()}")
+
+
+def _new_link_check(data: dict, command_id: str) -> None:
+    # The check's id is the command's: the dashboard follows GET /printers/{id}/link?check=<command_id>.
+    data["check_id"] = command_id
 
 
 def _new_order(data: dict, command_id: str) -> None:
@@ -189,6 +195,8 @@ COMMANDS: dict[str, CommandSpec] = {
     "jobs.control": CommandSpec(ControlJob, "changed_by"),
     "printers.policy": CommandSpec(SetPrinterPolicy, "changed_by"),
     "printers.mode": CommandSpec(SetPrinterMode, "changed_by"),
+    # Settings > Address & access code: the gateway seals the code first (printers.seal_link); never audited in clear
+    "printers.link.update": CommandSpec(UpdatePrinterLink, "requested_by", fill=_new_link_check, min_role="owner"),
     "maintenance.done": CommandSpec(MarkMaintenanceDone, "done_by"),
     "maintenance.task": CommandSpec(UpsertMaintenanceTask, "changed_by", min_role="owner"),
     "printers.dismiss_suspicion": CommandSpec(DismissSuspicion, "dismissed_by"),
@@ -235,6 +243,14 @@ COMMANDS: dict[str, CommandSpec] = {
     "social.label": CommandSpec(LabelCapture, "labelled_by"),
     "social.rescore": CommandSpec(RescoreCapture, "requested_by"),
 }
+
+# Fields the audit log never keeps, even sealed: it records that they changed.
+AUDIT_REDACT = {"code_sealed": "(a new access code)"}
+
+
+def audit_payload(data: dict) -> dict:
+    return {k: (AUDIT_REDACT[k] if k in AUDIT_REDACT and v else v) for k, v in data.items()}
+
 
 # POST /api/v1/commands/printers/{printer_id}/{action}
 PRINTER_ACTIONS = {"pause": "printers.pause", "resume": "printers.resume", "cancel": "printers.cancel"}

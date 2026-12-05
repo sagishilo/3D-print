@@ -44,7 +44,7 @@ test('a Bambu printer goes to Bambu App mode and back to Farm, with a connection
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/printer-mode-cloud.png`, fullPage: true })
 
     await card.getByTestId('mode-to-farm').click()
-    await expect(card.getByTestId('mode-steps')).toContainText('connect_printers.py')
+    await expect(card.getByTestId('mode-steps')).toContainText('Address & access code')
     await card.getByTestId('mode-tick').check()
     await card.getByTestId('mode-confirm').click()
     await expect(card.getByTestId('mode-badge')).toHaveText('Farm (LAN)', { timeout: 15_000 })

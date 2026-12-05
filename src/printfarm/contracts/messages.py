@@ -1647,6 +1647,44 @@ class PrinterLinkProblem(Event):
     error: str = ""
 
 
+class UpdatePrinterLink(Command):
+    """Settings > Printers > Address & access code (owner): check a Bambu printer at this address with this code and, if
+    every step passes, connect with them from now on (telemetry.printer_links). The code is sealed by the gateway to
+    telemetry's public key (printfarm/sealed.py): only telemetry can open it. "" = keep the current one."""
+
+    subject: ClassVar[str] = "cmd.telemetry.update_link"
+    printer_id: str = Field(pattern=PRINTER_ID_PATTERN)
+    check_id: str = Field(pattern=r"^[A-Za-z0-9_-]{8,64}$")
+    host: str = Field(default="", max_length=253, pattern=r"^[A-Za-z0-9.:_-]*$")
+    code_sealed: str = Field(default="", max_length=400, repr=False)
+    trust_new_certificate: bool = False      # the owner is next to the printer and its screen shows this IP
+    requested_by: str = ""
+
+
+class LinkCheckStep(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    step: Literal["network", "code", "report", "files", "camera"]
+    ok: bool | None = None
+    detail: str = ""
+    error: str = ""
+
+
+class PrinterLinkChecked(Event):
+    """The outcome of a check from Settings: each step, and whether the farm now uses the new address and code. Never
+    holds a code, sealed or not."""
+
+    subject: ClassVar[str] = "evt.printer.link.checked"
+    printer_id: str
+    check_id: str
+    saved: bool
+    host: str = ""
+    code_changed: bool = False
+    message: str = ""
+    steps: list[LinkCheckStep] = Field(default_factory=list)
+    requested_by: str = ""
+
+
 class PrinterPolicyChanged(Event):
     subject: ClassVar[str] = "evt.fleet.printer.policy_changed"
     printer_id: str

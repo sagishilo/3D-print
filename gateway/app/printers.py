@@ -3,11 +3,13 @@ the fleet event log, and the last hour of telemetry."""
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from printfarm.contracts.calibration import routines_for
+from printfarm.sealed import seal
 
 from . import auth
 from .commands import PRINTER_ID
@@ -117,6 +119,62 @@ async def log(request: Request, printer: str | None = None, min_severity: str = 
 
 
 # ---------------------------------------------------------------- one printer
+
+
+# ---------------------------------------------------------------- address and access code (Settings)
+
+ACCESS_CODE = re.compile(r"^[A-Za-z0-9]{4,32}$")      # Bambu shows 8 characters (Settings > LAN Only Mode)
+
+
+async def seal_link(db, body: dict) -> dict:
+    """POST /commands/printers.link.update: check the address is on this network and seal the typed access code to
+    telemetry's public key, so the code never travels or rests in clear (printfarm/sealed.py). Returns the body to
+    send: ``access_code`` replaced by ``code_sealed``."""
+    from .onboarding import lan_only
+
+    body = dict(body)
+    code = body.pop("access_code", None)
+    body.pop("code_sealed", None)                          # only sealed here
+    if code is not None and not isinstance(code, str):
+        raise HTTPException(422, "the access code must be text")
+    code = (code or "").strip()
+    host = str(body.get("host") or "").strip()
+    if not code and not host:
+        raise HTTPException(422, "type a new address or a new access code")
+    if code and not ACCESS_CODE.match(code):
+        raise HTTPException(422, "the access code is the 8 letters and digits on the printer's screen")
+    if host:
+        body["host"] = await lan_only(host)
+    if code:
+        row = await db.fetchrow("SELECT public_key FROM telemetry.link_key WHERE id = 1")
+        if row is None:
+            raise HTTPException(503, "the printer service has not started yet: try again in a minute")
+        body["code_sealed"] = seal(row["public_key"], code)
+    return body
+
+
+LINK_CHECK_COLUMNS = ("check_id, printer_id, status, host, code_changed, steps, message, requested_by, started_at, "
+                      "finished_at")
+
+
+@router.get("/{printer_id}/link")
+async def printer_link(printer_id: str, request: Request, check: str | None = None):
+    """Where the farm reaches this printer, whether its code was typed in Settings (never the code), and a check from
+    Settings as it runs (``check``: its id, the command id; else the newest)."""
+    if not PRINTER_ID.match(printer_id) or (check is not None and not re.fullmatch(r"[A-Za-z0-9_-]{8,64}", check)):
+        raise HTTPException(400, "bad printer id")
+    db = request.app.state.db
+    row = await db.fetchrow(
+        "SELECT host, source, code_sealed IS NOT NULL AS code_saved, tls_fingerprint <> '' AS pinned, updated_by, "
+        "updated_at FROM telemetry.printer_links WHERE printer_id = %s", (printer_id,))
+    found = await db.fetchrow(
+        f"SELECT {LINK_CHECK_COLUMNS} FROM telemetry.link_checks WHERE printer_id = %s"
+        + (" AND check_id = %s" if check else "") + " ORDER BY started_at DESC LIMIT 1",
+        (printer_id, check) if check else (printer_id,))
+    return {"printer_id": printer_id, "host": row["host"] if row else None,
+            "source": row["source"] if row else None, "code_saved": bool(row and row["code_saved"]),
+            "pinned": bool(row and row["pinned"]), "updated_by": row["updated_by"] if row else None,
+            "updated_at": row["updated_at"] if row else None, "check": found}
 
 
 @router.get("/{printer_id}")

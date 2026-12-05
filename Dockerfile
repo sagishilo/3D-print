@@ -24,7 +24,8 @@ COPY src ./src
 RUN pip install --no-cache-dir .
 COPY config ./config
 
-RUN useradd --create-home printfarm && mkdir -p /app/var/artifacts && chown -R printfarm /app/var
+RUN useradd --create-home printfarm && mkdir -p /app/var/artifacts /app/var/keys /app/var/links \
+    && chmod 700 /app/var/keys && chown -R printfarm /app/var
 USER printfarm
 
 ENTRYPOINT ["printfarm"]

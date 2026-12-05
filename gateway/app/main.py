@@ -49,7 +49,7 @@ from . import (
     today,
     users,
 )
-from .commands import COMMANDS, PRINTER_ACTIONS, PRINTER_ID, build_command, command_id_from
+from .commands import COMMANDS, PRINTER_ACTIONS, PRINTER_ID, audit_payload, build_command, command_id_from
 from .config import settings
 from .db import Db
 from .middleware import BodyTooLarge, Guard, RateLimiter
@@ -164,7 +164,7 @@ async def _dispatch(request: Request, name: str, body: dict, claims: dict) -> di
     subject, db = env.nats_subject(), request.app.state.db
     await db.execute(
         "INSERT INTO gateway.audit_log (command_id, actor, subject, payload) VALUES (%s, %s, %s, %s) "
-        "ON CONFLICT (command_id) DO NOTHING", (env.id, claims["sub"], subject, Jsonb(env.data)))
+        "ON CONFLICT (command_id) DO NOTHING", (env.id, claims["sub"], subject, Jsonb(audit_payload(env.data))))
     try:
         ack = await request.app.state.bus.js.publish(subject, env.to_bytes(), headers={"Nats-Msg-Id": env.id},
                                                      timeout=settings.command_timeout_s)
@@ -214,6 +214,8 @@ async def command(name: str, request: Request, claims: dict = Depends(auth.requi
         await catalog.check_delete(request.app.state.db, body)
     if name == "catalog.batch":
         await catalog.check_batch(request.app.state.db, body)
+    if name == "printers.link.update":
+        body = await printers.seal_link(request.app.state.db, body)
     return await _dispatch(request, name, body, claims)
 
 

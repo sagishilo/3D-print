@@ -28,7 +28,7 @@ def test_a_failed_connection_says_what_to_check(stage, error, hint):
 
 def test_the_hints_name_the_fix():
     assert "Bambu App (Cloud) mode" in NO_ANSWER and "LAN Only Mode ON" in NO_ANSWER
-    assert "connect_printers.py" in CODE_REFUSED and "new one" in CODE_REFUSED
+    assert "Address & access code" in CODE_REFUSED and "new one" in CODE_REFUSED
     other = link_hint("reading reports", "ValueError('bad JSON')")
     assert other.startswith("cannot connect while reading reports")
 

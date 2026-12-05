@@ -129,6 +129,12 @@ services:
     env_file:                   # BAMBU_CAMS + BAMBU_CODE_<ID> access codes
       - path: cameras.env
         required: false
+    environment:                # and the cameras whose address or code was saved in Settings (wins over cameras.env)
+      BAMBU_CAM_LINKS: /links/cameras.json
+    volumes:
+      - printer-links:/links:ro
+    depends_on:                 # telemetry creates the shared volume (owned by its user)
+      telemetry: { condition: service_started }
     restart: *restart
     logging: *logging
 
@@ -272,6 +278,13 @@ services:
     env_file:
       - path: cameras.env
         required: false
+    volumes:
+      - artifacts:/app/var/artifacts
+      - ./config:/app/config:ro
+      # Settings > Address & access code: telemetry's private key (it opens the codes the gateway seals; never in
+      # the database) and the camera file it writes for bambu-cam
+      - telemetry-keys:/app/var/keys
+      - printer-links:/app/var/links
 
   # ------------------------------------------------------------------ simulators (dev, no printers needed)
   # Stands in for the MQTT broker that every real Bambu printer runs itself.
@@ -327,6 +340,8 @@ services:
     restart: "no"
 
 volumes:
+  telemetry-keys:
+  printer-links:
   nats-data:
   pg-data:
   caddy-data:

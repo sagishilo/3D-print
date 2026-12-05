@@ -17,6 +17,9 @@ BAMBU_CAM_IDLE_CLOSE seconds after the last viewer leaves.
 Config (env):  BAMBU_CAMS = "p1s-01=192.168.50.23,a1-mini=192.168.50.24"   (host or host:port, default port 6000)
                access codes: BAMBU_CODE_<ID with - replaced by _ and upper-cased>, e.g. BAMBU_CODE_P1S_01
                optional: BAMBU_CAM_READ_TIMEOUT (15 s), BAMBU_CAM_RETRY (3 s), BAMBU_CAM_IDLE_CLOSE (30 s)
+               BAMBU_CAM_LINKS: the camera file telemetry writes when an address or access code is saved in Settings
+               ({"<id>": {"host", "port", "code", "fingerprint"}}); its entries win over cameras.env, and it is read
+               again whenever it changes (no restart).
 """
 import asyncio
 import hashlib
@@ -179,7 +182,50 @@ def parse_cams(spec: str) -> list[tuple[str, str, int]]:
     return out
 
 
-def load_cameras() -> dict[str, Camera]:
+LINKS_FILE = os.environ.get("BAMBU_CAM_LINKS", "")
+_links_seen: list = [None]          # the camera file's last modification time
+
+
+def load_links(path: str) -> dict[str, tuple[str, int, str, str]]:
+    """The cameras saved in Settings: id -> (host, port, access code, certificate fingerprint)."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as exc:
+        log.error("cannot read %s: %s", path, exc)
+        return {}
+    out = {}
+    for cam_id, e in (data.items() if isinstance(data, dict) else ()):
+        if isinstance(e, dict) and e.get("host") and e.get("code"):
+            out[str(cam_id)] = (str(e["host"]), int(e.get("port") or PORT), str(e["code"]), str(e.get("fingerprint") or ""))
+    return out
+
+
+def refresh(cams: dict[str, "Camera"]) -> None:
+    """Read the camera file again when it changed: a camera with a new address, code or certificate is replaced."""
+    if not LINKS_FILE:
+        return
+    try:
+        seen = os.stat(LINKS_FILE).st_mtime_ns
+    except OSError:
+        seen = None
+    if seen == _links_seen[0]:
+        return
+    _links_seen[0] = seen
+    for cam_id, cam in load_cameras(load_links(LINKS_FILE)).items():
+        old = cams.get(cam_id)
+        if old is not None and (old.host, old.port, old.code, old.fingerprint) == (cam.host, cam.port, cam.code,
+                                                                                   cam.fingerprint):
+            continue
+        if old is not None and old.task is not None:
+            old.task.cancel()
+        cams[cam_id] = cam
+        log.info("%s: camera at %s:%s (saved in Settings)", cam_id, cam.host, cam.port)
+
+
+def load_cameras(links: dict[str, tuple[str, int, str, str]] | None = None) -> dict[str, Camera]:
     cams = {}
     for cam_id, host, port in parse_cams(os.environ.get("BAMBU_CAMS", "")):
         key = cam_id.replace('-', '_').upper()
@@ -195,6 +241,11 @@ def load_cameras() -> dict[str, Camera]:
             continue
         if not fp:
             log.warning("%s: no BAMBU_FP_%s: the camera is encrypted but not verified", cam_id, key)
+    for cam_id, (host, port, code, fp) in (links or {}).items():       # Settings win over cameras.env
+        try:
+            cams[cam_id] = Camera(cam_id, host, code, port, fp)
+        except ValueError as exc:
+            log.error("%s: the certificate saved in Settings: %s; skipped", cam_id, exc)
     return cams
 
 
@@ -202,6 +253,8 @@ CAMS = load_cameras()
 
 
 async def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter, cams: dict[str, Camera] | None = None):
+    if cams is None:
+        refresh(CAMS)
     cams = CAMS if cams is None else cams
     try:
         request_line = (await reader.readline()).decode(errors="replace").split()
@@ -265,6 +318,7 @@ async def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter, cam
 
 
 async def main():
+    refresh(CAMS)
     log.info("cameras configured: %s", ", ".join(f"{c.id}={c.host}:{c.port}" for c in CAMS.values()) or "none")
     server = await asyncio.start_server(handle, "0.0.0.0", 8090)
     async with server:

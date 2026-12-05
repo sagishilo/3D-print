@@ -52,6 +52,9 @@ class PrinterCfg:
     # moonraker
     url: str = ""                     # ws://host:7125/websocket (HTTP API on the same host and port)
     api_key_env: str = ""             # env var with a Moonraker API key, if the printer requires one
+    # The access code typed in Settings (telemetry opens it from telemetry.printer_links); wins over access_code_env.
+    # Never printed: repr=False.
+    code: str = field(default="", repr=False)
 
     def loaded(self) -> tuple[tuple[str, str], ...]:
         """The filaments this printer prints without a spool change: its AMS slots, else its one spool."""
@@ -59,6 +62,8 @@ class PrinterCfg:
         return tuple(out) if out else ((self.material, self.color),)
 
     def access_code(self) -> str:
+        if self.code:
+            return self.code
         return os.getenv(self.access_code_env, "") if self.access_code_env else ""
 
     def api_key(self) -> str:

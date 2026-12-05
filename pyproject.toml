@@ -16,6 +16,7 @@ dependencies = [
     "websockets>=12",
     "httpx>=0.27",               # Moonraker HTTP file upload
     "tzdata>=2024.1",            # IANA time zones for zoneinfo on Windows and slim images (ledger days)
+    "cryptography>=44",          # printer access codes sealed for telemetry (printfarm/sealed.py)
 ]
 
 [project.optional-dependencies]

@@ -16,8 +16,11 @@ scheduler will give their colours. Nothing is sent to the printer except the rea
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import socket
 import time
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
 
 from printfarm.config import FleetCfg, PrinterCfg
 from printfarm.filament import color_name, snapshot
@@ -157,6 +160,169 @@ async def probe(cfg: PrinterCfg, wait_s: float = WAIT_S) -> bool:
                            "will fail"))
     print(f"{cfg.id}: {'ALL CHECKS PASSED' if ok else 'NOT READY'}")
     return ok
+
+
+# ------------------------------------------------------------------ the check behind Settings > Address & access code
+
+
+@dataclass
+class LinkStep:
+    step: str                 # link.STEPS
+    ok: bool | None           # None: not checked (an earlier step failed) or optional and missing
+    detail: str = ""          # what to do (link.py's sentences); "" when it passed
+    error: str = ""           # the error itself, for Expert mode (never holds the code)
+
+
+@dataclass
+class LinkCheck:
+    steps: list[LinkStep] = field(default_factory=list)
+    tls_fingerprint: str = ""          # the certificate seen on the MQTT port ("" without TLS)
+    ftp_tls_fingerprint: str = ""      # the one on the FTPS port when it is another; "" = the same
+    camera_fingerprint: str = ""       # the camera's own certificate (port 6000), for bambu-cam
+    new_certificate: bool = False      # another certificate than the pinned one answered
+
+    @property
+    def ok(self) -> bool:
+        """Saved only when the printer took the code everywhere the farm needs it (the camera is optional)."""
+        need = [s for s in self.steps if s.step != "camera"]
+        return len(need) == 4 and all(s.ok for s in need)
+
+
+def _err(exc: BaseException) -> str:
+    return f"{type(exc).__name__}: {str(exc)[:160]}"
+
+
+def _reachable(host: str, port: int, timeout: float = 6.0) -> None:
+    socket.create_connection((host, port), timeout=timeout).close()
+
+
+async def check_link(cfg: PrinterCfg, *, trust_new_certificate: bool = False, wait_s: float = WAIT_S,
+                     on_step: Callable[[LinkStep], Awaitable[None]] | None = None) -> LinkCheck:
+    """Check a Bambu printer's address and access code, step by step (link.STEPS), before the farm saves them.
+
+    ``cfg`` carries the new host and code. The pinned certificate must answer, unless ``trust_new_certificate`` (the
+    owner is next to the printer): then the one that answers is recorded. Read-only: only the status and version
+    requests are sent, and the FTPS check logs in without writing a file. ``on_step`` hears each step as it ends.
+    """
+    from printfarm.agents.telemetry import link
+    from printfarm.agents.telemetry.adapters import make_adapter
+
+    out = LinkCheck()
+    was_pinned = bool(cfg.tls_fingerprint)
+
+    async def done(step: str, ok: bool | None, detail: str = "", error: str = "") -> bool:
+        s = LinkStep(step, ok, detail, error)
+        out.steps.append(s)
+        if on_step is not None:
+            await on_step(s)
+        return bool(ok)
+
+    async def skip_rest(after: str) -> LinkCheck:
+        for step in link.STEPS[link.STEPS.index(after) + 1:]:
+            await done(step, None)
+        return out
+
+    # 1. network: the printer answers at this address, with the certificate the farm knows
+    if cfg.tls:
+        try:
+            fp = await asyncio.to_thread(cert_fingerprint, cfg.host, cfg.port)
+        except OSError as exc:
+            await done("network", False, link.NOT_FOUND, _err(exc))
+            return await skip_rest("network")
+        out.tls_fingerprint = fp
+        if cfg.tls_fingerprint and fp != cfg.tls_fingerprint:
+            out.new_certificate = True
+            if not trust_new_certificate:
+                await done("network", False, link.NEW_CERTIFICATE, f"certificate {fp[:23]}…")
+                return await skip_rest("network")
+        cfg = dataclasses.replace(cfg, tls_fingerprint=fp)
+    else:
+        try:
+            await asyncio.to_thread(_reachable, cfg.host, cfg.port)
+        except OSError as exc:
+            await done("network", False, link.NOT_FOUND, _err(exc))
+            return await skip_rest("network")
+    await done("network", True)
+
+    # 2. code (the MQTT login) and 3. report (a full status report on the serial's topic)
+    first: asyncio.Future = asyncio.get_running_loop().create_future()
+    up: asyncio.Future = asyncio.get_running_loop().create_future()
+    problems: list[tuple[str, str]] = []
+
+    async def on_state(_s):
+        if not first.done() and adapter.raw.get("gcode_state") is not None:
+            first.set_result(True)
+
+    async def on_connection(online):
+        if online and not up.done():
+            up.set_result(True)
+
+    async def on_problem(stage: str, error: str):
+        problems.append((stage, error))
+
+    adapter = make_adapter(cfg, on_state=on_state, on_connection=on_connection)
+    adapter.on_problem = on_problem
+    task = asyncio.create_task(adapter.run())
+    deadline = time.monotonic() + wait_s
+    try:
+        while not up.done() and time.monotonic() < deadline:
+            if problems and link.link_hint(*problems[-1]) in (link.CODE_REFUSED, link.CERT_CHANGED):
+                break
+            await asyncio.sleep(0.2)
+        if not up.done():
+            stage, error = problems[-1] if problems else (getattr(adapter, "stage", ""), "no answer")
+            hint = link.link_hint(stage, error)
+            detail = (link.WRONG_CODE if hint == link.CODE_REFUSED else link.NEW_CERTIFICATE if hint == link.CERT_CHANGED
+                      else link.NOT_FOUND if hint == link.NO_ANSWER else link.NO_REPORT)
+            await done("code", False, detail, f"{stage}: {error}"[:200])
+            return await skip_rest("code")
+        await done("code", True)
+        try:
+            await asyncio.wait_for(first, max(1.0, deadline - time.monotonic()))
+            await done("report", True)
+        except TimeoutError:
+            await done("report", False, link.NO_REPORT, no_report_hint(cfg.serial, getattr(adapter, "stage", ""), wait_s))
+            return await skip_rest("report")
+    finally:
+        task.cancel()
+        try:
+            await task
+        except BaseException:  # noqa: BLE001 - only stopping the adapter
+            pass
+
+    # 4. files: FTPS login with the same code (the certificate there may differ: recorded separately)
+    ftp_host = cfg.ftp_host or cfg.host
+    if cfg.tls:
+        try:
+            ftp_fp = await asyncio.to_thread(cert_fingerprint, ftp_host, cfg.ftp_port)
+        except OSError as exc:
+            await done("files", False, link.FILES_FAILED, _err(exc))
+            return await skip_rest("files")
+        if ftp_fp != (cfg.ftp_tls_fingerprint or out.tls_fingerprint) and was_pinned and not trust_new_certificate:
+            out.new_certificate = True
+            await done("files", False, link.NEW_CERTIFICATE, f"certificate {ftp_fp[:23]}…")
+            return await skip_rest("files")
+        out.ftp_tls_fingerprint = "" if ftp_fp == out.tls_fingerprint else ftp_fp
+        cfg = dataclasses.replace(cfg, ftp_tls_fingerprint=ftp_fp)
+    try:
+        await asyncio.to_thread(_ftps_login, cfg)
+        await done("files", True)
+    except Exception as exc:  # noqa: BLE001 - reported, not raised
+        e = repr(exc).lower()
+        refused = "530" in e or "login incorrect" in e
+        await done("files", False, link.FILES_REFUSED if refused else link.FILES_FAILED, _err(exc))
+        return await skip_rest("files")
+
+    # 5. camera (optional: the P1/A1 JPEG stream on 6000, TLS); the simulator serves it next to its FTPS
+    try:
+        if cfg.tls:
+            out.camera_fingerprint = await asyncio.to_thread(cert_fingerprint, cfg.host, cfg.camera_port)
+        else:
+            await asyncio.to_thread(_reachable, ftp_host, cfg.camera_port)
+        await done("camera", True)
+    except OSError as exc:
+        await done("camera", None, link.NO_CAMERA, _err(exc))
+    return out
 
 
 async def run(fleet_file: str, printer_ids: list[str], wait_s: float = WAIT_S) -> bool:

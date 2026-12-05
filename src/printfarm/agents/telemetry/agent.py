@@ -24,14 +24,17 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import dataclasses
 import os
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx
 from psycopg.types.json import Jsonb
 
 from printfarm.agents.base import Agent, on
+from printfarm.agents.telemetry import link, links
 from printfarm.agents.telemetry.adapters import CalibrationError, PrinterAdapter, make_adapter
 from printfarm.agents.telemetry.detectors import DetectorSet, Finding
 from printfarm.agents.telemetry.link import link_hint
@@ -59,6 +62,7 @@ from printfarm.contracts.messages import (
     PlateUploaded,
     PrinterConnectivity,
     PrinterFilamentChanged,
+    PrinterLinkChecked,
     PrinterLinkProblem,
     PrinterModeChanged,
     PrinterState,
@@ -68,8 +72,11 @@ from printfarm.contracts.messages import (
     ResumePrint,
     Severity,
     StartPrint,
+    UpdatePrinterLink,
 )
 from printfarm.filament import snapshot as filament_snapshot
+from printfarm.probe import LinkStep, check_link
+from printfarm.sealed import SealError, open_sealed, public_key
 
 ACTIVE = {PrinterStatus.PRINTING, PrinterStatus.PAUSED}
 DONE = {PrinterStatus.FINISHED, PrinterStatus.FAILED}
@@ -126,9 +133,11 @@ class TelemetryAgent(Agent):
         self._filament: dict[str, tuple] = {}            # printer -> the last filament snapshot sent
         self._runs: dict[str, asyncio.Task] = {}          # printer -> its adapter's task (none in Bambu App mode)
         self._problem: dict[str, tuple[str, float]] = {}  # printer -> (last hint sent, when)
+        self._link_checking: set[str] = set()             # printers with a Settings check in flight
         async with self.db.tx() as conn:
             self.modes = {r["printer_id"]: r["op_mode"] for r in await (await conn.execute(
                 "SELECT printer_id, op_mode FROM telemetry.printer_modes")).fetchall()}
+        await self._load_links()
         # open sessions before any printer reports (adapters start below)
         self.lost = LostPrintWatch()
         async with self.db.tx() as conn:
@@ -141,7 +150,7 @@ class TelemetryAgent(Agent):
             await self.emit_now(PrinterConnectivity(printer_id=cfg.id, online=False))
         for cfg in self.fleet.printers:
             self.detectors[cfg.id] = DetectorSet()
-            self._make_adapter(cfg)
+            self._make_adapter(self.cfgs[cfg.id])            # with the address and code saved in Settings
             if self.modes.get(cfg.id, "farm") == "farm":
                 self._start_adapter(cfg.id)
             else:
@@ -198,6 +207,153 @@ class TelemetryAgent(Agent):
         else:
             self.after_commit(lambda pid=ev.printer_id: self._start_adapter(pid))
             self.log.info("printer %s: Farm (LAN) mode, connecting", ev.printer_id)
+
+    # ------------------------------------------------------------ address and access code (Settings)
+
+    async def _load_links(self) -> None:
+        """Telemetry's key pair (the gateway seals access codes to its public key) and the addresses saved in Settings,
+        applied over the fleet file; a row per Bambu printer, so the dashboard shows where each one is."""
+        self._link_key = links.load_or_create_key()
+        async with self.db.tx() as conn:
+            await conn.execute(
+                "INSERT INTO telemetry.link_key (id, public_key) VALUES (1, %s) ON CONFLICT (id) DO UPDATE SET "
+                "public_key = EXCLUDED.public_key, created_at = CASE WHEN telemetry.link_key.public_key = "
+                "EXCLUDED.public_key THEN telemetry.link_key.created_at ELSE now() END", (public_key(self._link_key),))
+            rows = {r["printer_id"]: r for r in await (await conn.execute(
+                "SELECT * FROM telemetry.printer_links")).fetchall()}
+            for cfg in self.fleet.printers:
+                if cfg.vendor != "bambu":
+                    continue
+                row = rows.get(cfg.id)
+                applied, note = links.apply(cfg, row, self._link_key)
+                if note:
+                    self.log.warning("printer %s: %s", cfg.id, note)
+                self.cfgs[cfg.id] = applied
+                if row is None or row["source"] == "config" or links.files_changed(cfg, row):
+                    await conn.execute(
+                        "INSERT INTO telemetry.printer_links (printer_id, host, source, code_sealed, tls_fingerprint, "
+                        "ftp_tls_fingerprint, config_host, config_fingerprint, updated_by) VALUES (%s, %s, 'config', NULL, "
+                        "%s, %s, %s, %s, 'fleet file') ON CONFLICT (printer_id) DO UPDATE SET host = EXCLUDED.host, "
+                        "source = 'config', code_sealed = NULL, tls_fingerprint = EXCLUDED.tls_fingerprint, "
+                        "ftp_tls_fingerprint = EXCLUDED.ftp_tls_fingerprint, config_host = EXCLUDED.config_host, "
+                        "config_fingerprint = EXCLUDED.config_fingerprint, updated_by = EXCLUDED.updated_by, "
+                        "updated_at = CASE WHEN telemetry.printer_links.host = EXCLUDED.host AND "
+                        "telemetry.printer_links.source = 'config' THEN telemetry.printer_links.updated_at ELSE now() END",
+                        (cfg.id, cfg.host, cfg.tls_fingerprint, cfg.ftp_tls_fingerprint, cfg.host, cfg.tls_fingerprint))
+            await conn.execute("UPDATE telemetry.link_checks SET status = 'failed', message = %s, finished_at = now() "
+                               "WHERE status = 'running'", (link.CHECK_INTERRUPTED,))
+        await self._write_cameras()
+
+    async def _write_cameras(self) -> None:
+        async with self.db.tx() as conn:
+            rows = {r["printer_id"]: r for r in await (await conn.execute(
+                "SELECT printer_id, source, camera_fingerprint FROM telemetry.printer_links")).fetchall()}
+        links.write_cameras(links.camera_entries(self.cfgs, rows))
+
+    def _link_busy(self, pid: str) -> bool:
+        """Printing, starting a plate or calibrating: no check now (it disconnects the printer for a while)."""
+        s, adapter = self.last.get(pid), self.adapters.get(pid)
+        printing = s is not None and s.status in ACTIVE and adapter is not None and adapter.online
+        return printing or any(k[0] == pid for k in self._starting) or pid in self._calibrating
+
+    @on("cmd.telemetry.update_link")
+    async def update_link(self, env, cmd: UpdatePrinterLink, conn):
+        """Settings > Address & access code: check the printer with the new details, then save them (or not). The
+        check runs after this transaction; the dashboard follows it in telemetry.link_checks."""
+        cfg = self.cfgs.get(cmd.printer_id)
+        refusal = (link.NOT_BAMBU if cfg is None or cfg.vendor != "bambu" else
+                   link.CHECK_RUNNING if cmd.printer_id in self._link_checking else
+                   link.CHECK_BUSY if self._link_busy(cmd.printer_id) else "")
+        row = await (await conn.execute(
+            "INSERT INTO telemetry.link_checks (check_id, printer_id, host, code_changed, requested_by, status, message, "
+            "finished_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT (check_id) DO NOTHING RETURNING check_id",
+            (cmd.check_id, cmd.printer_id, cmd.host or (cfg.host if cfg else ""), bool(cmd.code_sealed),
+             cmd.requested_by, "failed" if refusal else "running", refusal, datetime.now(UTC) if refusal else None))).fetchone()
+        if row is None:
+            return                                          # the same command again
+        who = cmd.requested_by or "unknown"
+        if refusal:
+            self.log.info("printer %s: address check refused (%s): %s", cmd.printer_id, who, refusal)
+            await self.emit(conn, PrinterLinkChecked(printer_id=cmd.printer_id, check_id=cmd.check_id, saved=False,
+                                                     host=cmd.host, code_changed=bool(cmd.code_sealed), message=refusal,
+                                                     requested_by=cmd.requested_by), cause=env)
+            return
+        self._link_checking.add(cmd.printer_id)
+        self.log.info("printer %s: checking a new %s (%s)", cmd.printer_id,
+                      " and ".join(w for w, on_ in (("address", bool(cmd.host)), ("access code", bool(cmd.code_sealed)))
+                                   if on_) or "connection", who)
+        self.after_commit(lambda: self._spawn_link_check(cmd, env))
+
+    def _spawn_link_check(self, cmd: UpdatePrinterLink, env) -> None:
+        self.spawn(self._link_check(cmd, env))
+
+    async def _link_check(self, cmd: UpdatePrinterLink, env) -> None:
+        pid = cmd.printer_id
+        old = self.cfgs[pid]
+        steps: list[dict] = []
+        saved, message = False, link.CHECK_NOT_SAVED
+        try:
+            code = None
+            if cmd.code_sealed:
+                try:
+                    code = open_sealed(self._link_key, cmd.code_sealed)
+                except SealError:
+                    message = link.CODE_UNREADABLE
+                    return
+            candidate = dataclasses.replace(old, host=cmd.host or old.host, **({"code": code} if code else {}))
+            adapter = self.adapters.get(pid)
+            was_online = adapter is not None and adapter.online
+            await self._stop_adapter(pid)            # one MQTT session per client id: the check uses it now
+            if was_online:
+                await self.emit_now(PrinterConnectivity(printer_id=pid, online=False))
+
+            async def on_step(step: LinkStep) -> None:
+                steps.append(dataclasses.asdict(step))
+                async with self.db.tx() as conn:
+                    await conn.execute("UPDATE telemetry.link_checks SET steps = %s WHERE check_id = %s",
+                                       (Jsonb(steps), cmd.check_id))
+
+            result = await check_link(candidate, trust_new_certificate=cmd.trust_new_certificate, on_step=on_step)
+            if result.ok:
+                new = dataclasses.replace(candidate, tls_fingerprint=result.tls_fingerprint or candidate.tls_fingerprint,
+                                          ftp_tls_fingerprint=result.ftp_tls_fingerprint if result.tls_fingerprint
+                                          else candidate.ftp_tls_fingerprint)
+                base = next(c for c in self.fleet.printers if c.id == pid)       # the fleet file's own values
+                async with self.db.tx() as conn:
+                    await conn.execute(
+                        "INSERT INTO telemetry.printer_links (printer_id, host, source, code_sealed, tls_fingerprint, "
+                        "ftp_tls_fingerprint, camera_fingerprint, config_host, config_fingerprint, updated_by) VALUES "
+                        "(%s, %s, 'settings', %s, %s, %s, %s, %s, %s, %s) ON CONFLICT (printer_id) DO UPDATE SET "
+                        "host = EXCLUDED.host, source = 'settings', "
+                        "code_sealed = COALESCE(EXCLUDED.code_sealed, telemetry.printer_links.code_sealed), "
+                        "tls_fingerprint = EXCLUDED.tls_fingerprint, ftp_tls_fingerprint = EXCLUDED.ftp_tls_fingerprint, "
+                        "camera_fingerprint = COALESCE(NULLIF(EXCLUDED.camera_fingerprint, ''), "
+                        "telemetry.printer_links.camera_fingerprint), config_host = EXCLUDED.config_host, "
+                        "config_fingerprint = EXCLUDED.config_fingerprint, updated_by = EXCLUDED.updated_by, "
+                        "updated_at = now()",
+                        (pid, new.host, cmd.code_sealed or None, new.tls_fingerprint, new.ftp_tls_fingerprint,
+                         result.camera_fingerprint, base.host, base.tls_fingerprint, cmd.requested_by or "unknown"))
+                self.cfgs[pid] = new
+                self._make_adapter(new)
+                saved, message = True, link.CHECK_SAVED
+                self.log.info("printer %s: new %s saved", pid, "address and code" if code and cmd.host else
+                              "access code" if code else "address")
+        except Exception:  # noqa: BLE001 - reported to the dashboard, never raised
+            self.log.exception("printer %s: the address check failed", pid)
+        finally:
+            self._link_checking.discard(pid)
+            if self.modes.get(pid, "farm") == "farm":
+                self._start_adapter(pid)
+            async with self.db.tx() as conn:
+                await conn.execute("UPDATE telemetry.link_checks SET status = %s, message = %s, steps = %s, "
+                                   "finished_at = now() WHERE check_id = %s",
+                                   ("saved" if saved else "failed", message, Jsonb(steps), cmd.check_id))
+                await self.emit(conn, PrinterLinkChecked(
+                    printer_id=pid, check_id=cmd.check_id, saved=saved, host=cmd.host or old.host,
+                    code_changed=bool(cmd.code_sealed), message=message, steps=steps, requested_by=cmd.requested_by),
+                    cause=env)
+            if saved:
+                await self._write_cameras()
 
     async def _on_problem(self, pid: str, stage: str, error: str) -> None:
         if self.modes.get(pid, "farm") != "farm":

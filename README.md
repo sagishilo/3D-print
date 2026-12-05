@@ -285,7 +285,7 @@ The scheduler and the printer both check every plate (`fleet/policy.py` `unfit`,
    - Maintenance shows 1116 h and 497 h.
    - Both camera tiles show video.
    - Today has no "agents down".
-9. **After a printer reset or a new printer:** its certificate changes and the farm refuses it ("the printer's certificate changed"). On the LAN, next to it, run `python scripts\connect_printers.py` again.
+9. **A new IP, a new access code, a printer reset or a new printer:** *Settings › Printers › Address & access code* (owner). Type the IP and/or the code on the printer's screen and press **Check & save**: the farm checks each step (found on the network, code accepted, the printer answered, can receive files, camera) and saves only when they pass. The code is stored encrypted for the printer service alone and never shown again. After a reset the certificate changes: tick *I'm next to the printer* to trust the new one. `python scripts\connect_printers.py` still works for the first setup; when the setup file changes, it wins over what was saved in Settings.
 10. **Remote access:** see "Remote access" below.
 11. **(Done on 2026-11-20) Clean start:** the demo data is already gone; see "Clean start" if you need it again.
 12. **Finance › Settings:** check electricity tariff, VAT and business type, then **Confirm**. The reset cleared the old confirmation.
@@ -308,7 +308,7 @@ printer's **Details** › *Operating mode*. Each tile, the Hardware tab and the 
   plates, the farm stops connecting to it (no false offline or timeout alarms), its tile reads *Bambu App*, and
   Print says *it is in Bambu App mode*. Then on the printer: *Settings › LAN Only Mode › OFF*.
 - **Back to Farm (LAN).** On the printer: *LAN Only Mode › ON* (and Developer Mode ON). If the screen shows a new
-  access code, run `python scripts/connect_printers.py` with it first. After the switch the farm connects at once,
+  access code, type it in *Settings › Printers › Address & access code* first. After the switch the farm connects at once,
   the card shows *Checking the connection…* then *Connected*, and scheduling resumes.
 - **When a Farm printer does not connect,** its tile says *Not connecting* and the card says what to check: no
   answer on 8883 (still in Bambu App mode, off, asleep, or a new IP), the access code refused (Bambu changed it), or
