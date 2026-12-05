@@ -16,6 +16,7 @@ import json
 import math
 import re
 import zipfile
+from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from xml.etree import ElementTree as ET
@@ -49,13 +50,18 @@ class ThreeMfInfo:
     filaments: tuple[tuple[int, str, str], ...] = ()
     max_z_mm: float | None = None             # height of the sliced plate (G-code header), when the slicer says
     design: dict | None = None                # title, designer, licence... the file states (design_meta)
+    # A sliced plate: how many copies of the product one print makes (3 cubes on the plate = 3), and one copy's size
+    # (None when the copies are not alike or the slicer does not say). Unsliced templates: 1 / None.
+    pieces: int = 1
+    piece_footprint_mm: tuple[float, float] | None = None
 
     def as_dict(self) -> dict:
         return {"sliced": self.sliced, "plates": self.plates, "objects": self.objects,
                 "footprint_mm": list(self.footprint_mm) if self.footprint_mm else None, "est_grams": self.est_grams,
                 "est_minutes": self.est_minutes, "printer_model": self.printer_model, "filament": self.filament,
                 "warnings": list(self.warnings), "filaments": [list(f) for f in self.filaments],
-                "max_z_mm": self.max_z_mm, "design": self.design}
+                "max_z_mm": self.max_z_mm, "design": self.design, "pieces": self.pieces,
+                "piece_footprint_mm": list(self.piece_footprint_mm) if self.piece_footprint_mm else None}
 
 
 def _xml(data: bytes, name: str) -> ET.Element:
@@ -199,6 +205,35 @@ def slice_filaments(data: bytes) -> tuple[tuple[int, str, str], ...]:
     return tuple(sorted(out))
 
 
+def _box(value: object) -> tuple[float, float] | None:
+    """[x0, y0, x1, y1] (Bambu's plate_N.json) as (width, depth), or None when it is not a usable box."""
+    if not (isinstance(value, list) and len(value) == 4 and all(isinstance(v, int | float) for v in value)):
+        return None
+    w, d = round(value[2] - value[0], 1), round(value[3] - value[1], 1)
+    return (w, d) if w > 0 and d > 0 and math.isfinite(w) and math.isfinite(d) else None
+
+
+def plate_pieces(names: list[str], boxes: list[tuple[float, float] | None]) -> tuple[int, tuple[float, float] | None]:
+    """How many copies of the product one sliced plate makes, from the objects on it (their names, and their sizes
+    when known): copies share a name, so 3 x "Cube" is 3 pieces, "Box" + "Lid" is 1 piece of two parts, and
+    3 x "Box" + 3 x "Lid" is 3 pieces. One copy's size is given only when every object is alike."""
+    if not names:
+        return 1, None
+    counts = list(Counter(names).values())
+    pieces = math.gcd(*counts)
+    size = None
+    if len(counts) == 1 and boxes and all(b is not None for b in boxes):
+        size = max(boxes, key=lambda b: b[0] * b[1])    # alike copies: the largest, should they differ slightly
+    return pieces, size
+
+
+def _slice_objects(data: bytes) -> list[str]:
+    """The names of the objects plate 1 of ``Metadata/slice_info.config`` prints (skipped ones left out)."""
+    plate = _xml(data, "slice_info.config").find("plate")
+    return [o.get("name") or "" for o in (plate.iter("object") if plate is not None else ())
+            if (o.get("skipped") or "false").lower() != "true"]
+
+
 _MAX_Z = re.compile(rb"^;\s*max_z_height:\s*([0-9.]+)", re.M)
 
 
@@ -307,13 +342,18 @@ def inspect_3mf(data: bytes) -> ThreeMfInfo:
         }
         models = {"/" + n: m for n, m in models.items()}
         root = models["/" + root_path]
-        if not root.build:
-            raise InvalidThreeMf("the 3MF has no objects on its build plate")
         plates = sorted(int(m.group(1)) for n in names if (m := _PLATE_GCODE.match(n)))
+        # Bambu Studio's "Export plate sliced file" leaves the meshes out (an empty <build/>): the plate's G-code and
+        # its metadata (plate_N.json, slice_info.config) are the template then. Only an unsliced file needs objects.
+        if not root.build and not plates:
+            raise InvalidThreeMf("the 3MF has no objects on its build plate")
         warnings: list[str] = []
         footprint = None
+        objects_on_plate: list[str] = []                       # names of the objects the sliced plate prints
+        object_boxes: list[tuple[float, float] | None] = []
         groups = (_plate_groups(z.read("Metadata/model_settings.config"))
                   if not plates and "Metadata/model_settings.config" in names else [])
+        plate_json = f"Metadata/plate_{plates[0] if plates else 1}.json"
         if len(groups) > 1:
             # an unsliced project with several plates: the largest single plate, never all plates together
             sizes = [fp for g in groups if (fp := _footprint(models, "/" + root_path, g))]
@@ -321,13 +361,16 @@ def inspect_3mf(data: bytes) -> ThreeMfInfo:
                 footprint = max(sizes, key=lambda s: (max(s), s[0] * s[1]))
             warnings.append(f"{len(groups)} plates in the project: the size is the largest plate's. "
                             "Slice one plate per file for the printers")
-        elif "Metadata/plate_1.json" in names:
+        elif plate_json in names:
             try:
-                bbox = json.loads(z.read("Metadata/plate_1.json")).get("bbox_all")
-                if isinstance(bbox, list) and len(bbox) == 4:
-                    footprint = (round(bbox[2] - bbox[0], 1), round(bbox[3] - bbox[1], 1))
-            except (ValueError, TypeError):
-                warnings.append("Metadata/plate_1.json unreadable")
+                meta = json.loads(z.read(plate_json))
+                footprint = _box(meta.get("bbox_all"))
+                for o in meta.get("bbox_objects") or []:
+                    if isinstance(o, dict):
+                        objects_on_plate.append(str(o.get("name") or ""))
+                        object_boxes.append(_box(o.get("bbox")))
+            except (ValueError, TypeError, AttributeError):
+                warnings.append(f"{plate_json} unreadable")
         if footprint is None:
             footprint = _footprint(models, "/" + root_path)
         if footprint is not None and (footprint[0] <= 0 or footprint[1] <= 0 or not all(map(math.isfinite, footprint))):
@@ -339,16 +382,23 @@ def inspect_3mf(data: bytes) -> ThreeMfInfo:
             info = z.read("Metadata/slice_info.config")
             grams, minutes, printer_model, filament = _slice_info(info)
             filaments = slice_filaments(info)
+            if not objects_on_plate:
+                objects_on_plate, object_boxes = _slice_objects(info), []
         if plates:
             with z.open(f"Metadata/plate_{plates[0]}.gcode") as g:
                 max_z = gcode_max_z(g.read(64 * 1024))
         if plates and (grams is None or minutes is None):
             warnings.append("sliced, but the slicer's time and weight were not found")
+        if plates and footprint is None:
+            warnings.append("sliced, but the plate's size was not found: the farm cannot check that it fits")
         if len(plates) > 1:
             warnings.append(f"{len(plates)} sliced plates: only one plate per file can be sent to a printer")
-        return ThreeMfInfo(sliced=bool(plates), plates=len(plates), objects=len(root.build), footprint_mm=footprint,
+        pieces, piece_size = plate_pieces(objects_on_plate, object_boxes) if plates else (1, None)
+        return ThreeMfInfo(sliced=bool(plates), plates=len(plates),
+                           objects=len(root.build) or len(objects_on_plate) or 1, footprint_mm=footprint,
                            est_grams=grams, est_minutes=minutes, printer_model=printer_model, filament=filament,
-                           warnings=tuple(warnings), filaments=filaments, max_z_mm=max_z, design=_design(root_xml))
+                           warnings=tuple(warnings), filaments=filaments, max_z_mm=max_z, design=_design(root_xml),
+                           pieces=pieces, piece_footprint_mm=piece_size)
 
 
 # ---------------------------------------------------------------- batches

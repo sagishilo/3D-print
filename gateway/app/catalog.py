@@ -44,7 +44,7 @@ PRODUCTS_SQL = f"""
          p.footprint_w, p.footprint_d, p.est_grams, p.est_minutes, p.estimated, p.active, p.created_at, p.updated_at,
          p.updated_by, p.niche, p.post_minutes, img.sha256 AS image_sha, img.source AS image_source,
          p.source_url, p.source_site, p.source_id, p.designer, p.licence, p.rights_confirmed_by, p.rights_confirmed_at,
-         p.filament_count, p.max_z_mm,
+         p.filament_count, p.max_z_mm, p.pieces,
          coalesce((SELECT json_agg(t.niche ORDER BY t.niche) FROM catalog.product_tags t WHERE t.sku = p.sku), '[]')
            AS tags,
          coalesce((SELECT f.on_hand - f.reserved FROM coordinator.finished_goods f WHERE f.sku = p.sku), 0) AS on_shelf,
@@ -184,8 +184,11 @@ async def studio(request: Request, limit: int = Query(30, ge=1, le=200)):
     and what became of the sliced files saved into the watched folder."""
     db = request.app.state.db
     presets = await db.fetchall("SELECT kind, data, updated_at FROM catalog.studio_presets ORDER BY kind, name")
-    imports = await db.fetchall("SELECT sha256, file_name, bytes, sku, action, message, details, seen_at "
-                                "FROM catalog.studio_imports ORDER BY seen_at DESC LIMIT %s", (limit,))
+    # A skipped or failed file that was saved again since (same name, newer content) is history: not listed.
+    imports = await db.fetchall(
+        "SELECT sha256, file_name, bytes, sku, action, message, details, seen_at FROM catalog.studio_imports i "
+        "WHERE i.action IN ('added', 'updated') OR NOT EXISTS (SELECT 1 FROM catalog.studio_imports n "
+        "WHERE n.file_name = i.file_name AND n.seen_at > i.seen_at) ORDER BY seen_at DESC LIMIT %s", (limit,))
     return {"watch_folder": r"imports\sliced", "connected": bool(presets),
             "presets_at": max((r["updated_at"] for r in presets), default=None),
             "printers": [r["data"] for r in presets if r["kind"] == "printer"],

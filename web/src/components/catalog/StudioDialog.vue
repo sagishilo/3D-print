@@ -82,6 +82,9 @@ const fmt = (n: number | null | undefined, d = 0) => (n == null ? '—' : n.toFi
           <span v-if="i.details?.filament" class="muted small mono" translate="no">
             {{ t('studio.detail', { sku: i.sku ?? '', printer: i.details.printer_model ?? '?', filament: i.details.filament, grams: fmt(i.details.grams, 1), minutes: fmt(i.details.minutes) }) }}
           </span>
+          <span v-if="i.details?.pieces" class="small" :data-testid="`studio-pieces-${i.sha256.slice(0, 8)}`">
+            {{ i.details.pieces > 1 ? t('catalog.perPrint', { n: i.details.pieces }) : t('catalog.perPrintOne') }}<template v-if="i.details.max_z_mm"> · {{ t('catalog.tall', { mm: fmt(i.details.max_z_mm) }) }}</template>
+          </span>
         </li>
       </ul>
 

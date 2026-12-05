@@ -10,7 +10,7 @@ import os
 from pathlib import Path
 
 import pytest
-from test_catalog import plain_model
+from test_catalog import plain_model, stripped_export
 from test_studio import bambu_tree
 
 DB_URL = os.getenv("TEST_DATABASE_URL")
@@ -20,7 +20,8 @@ FIX = Path(__file__).resolve().parents[1] / "web/e2e/fixtures"
 SLICED = (FIX / "slab-easel.3mf").read_bytes()                   # sliced: printer C12, PLA #000000, 90 min, 31.3 g
 SLICED_V2 = (FIX / "easel-with-preview.3mf").read_bytes()         # the same plate, another export
 UNSLICED = plain_model()                                          # a model only, no plate G-code
-SKUS = ["STUDIO-EASEL", "STUDIO-PLAIN"]
+STRIPPED = stripped_export()                                      # a plate export without meshes: 3 cubes
+SKUS = ["STUDIO-EASEL", "STUDIO-PLAIN", "STUDIO-CUBES"]
 
 
 class Bus:
@@ -46,7 +47,7 @@ async def db():
         async with d.tx() as conn:
             await conn.execute("DELETE FROM catalog.products WHERE sku = ANY(%s)", (SKUS,))
             await conn.execute("DELETE FROM catalog.studio_imports WHERE sha256 = ANY(%s)",
-                               ([hashlib.sha256(x).hexdigest() for x in (SLICED, SLICED_V2, UNSLICED)],))
+                               ([hashlib.sha256(x).hexdigest() for x in (SLICED, SLICED_V2, UNSLICED, STRIPPED)],))
             await conn.execute("DELETE FROM catalog.studio_presets")
             await conn.execute("DELETE FROM messaging.outbox WHERE producer = 'personalization'")
 
@@ -110,6 +111,37 @@ async def test_an_unsliced_file_is_skipped_with_what_to_do(agent, db):
     assert await one(db, "SELECT 1 FROM catalog.products WHERE sku = %s", "STUDIO-PLAIN") is None
     row = await one(db, "SELECT action, sku FROM catalog.studio_imports WHERE sha256 = %s", hashlib.sha256(UNSLICED).hexdigest())
     assert row == {"action": "skipped", "sku": None}
+
+
+async def test_a_plate_export_skipped_by_an_older_farm_is_imported_now_with_its_pieces(agent, db):
+    sha = hashlib.sha256(STRIPPED).hexdigest()
+    async with db.tx() as conn:                          # what the farm before this fix recorded for the file
+        await conn.execute("INSERT INTO catalog.studio_imports (sha256, file_name, bytes, action, message, seen_at) "
+                           "VALUES (%s, 'studio cubes.gcode.3mf', 1, 'skipped', 'not a usable 3MF: the 3MF has no "
+                           "objects on its build plate', now() - interval '1 hour')", (sha,))
+    r = await agent.studio_ingest("studio cubes.gcode.3mf", STRIPPED)
+    assert (r["action"], r["sku"]) == ("added", "STUDIO-CUBES")
+    assert (r["details"]["pieces"], r["details"]["max_z_mm"], r["details"]["filament"]) == (3, 32.0, "PLA blue")
+    p = await one(db, "SELECT pieces, sliced, printer_model, footprint_w, footprint_d, max_z_mm, active "
+                      "FROM catalog.products WHERE sku = %s", "STUDIO-CUBES")
+    assert p == {"pieces": 3, "sliced": True, "printer_model": "N1", "footprint_w": 80, "footprint_d": 20,
+                 "max_z_mm": 32.0, "active": False}
+    row = await one(db, "SELECT action, sku, seen_at > now() - interval '1 minute' AS moved FROM catalog.studio_imports "
+                        "WHERE sha256 = %s", sha)
+    assert row == {"action": "added", "sku": "STUDIO-CUBES", "moved": True}   # the new outcome shows on top
+    assert (await agent.studio_ingest("studio cubes.gcode.3mf", STRIPPED))["action"] == "added"   # now final
+
+
+async def test_the_same_skip_again_keeps_its_place_in_the_list(agent, db):
+    await agent.studio_ingest("studio plain.3mf", UNSLICED)
+    sha = hashlib.sha256(UNSLICED).hexdigest()
+    async with db.tx() as conn:
+        await conn.execute("UPDATE catalog.studio_imports SET seen_at = now() - interval '1 hour' WHERE sha256 = %s", (sha,))
+    r = await agent.studio_ingest("studio plain.3mf", UNSLICED)       # looked at again (a restart): still skipped
+    assert r["action"] == "skipped"
+    row = await one(db, "SELECT seen_at < now() - interval '30 minutes' AS kept FROM catalog.studio_imports "
+                        "WHERE sha256 = %s", sha)
+    assert row == {"kept": True}
 
 
 async def test_a_file_still_being_written_waits_until_it_holds_still(agent):

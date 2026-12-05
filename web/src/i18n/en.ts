@@ -290,6 +290,9 @@ export const en = {
     away: 'Away from the farm: install Tailscale (free) on this PC and the phone with the same account, then run scripts\\remote_access.ps1 on the PC. The app opens at the PC’s private Tailscale name, for your devices only; no router port is opened (README: Remote access).',
   },
   catalog: {
+    perPrintOne: '1 piece per print',
+    perPrint: '{n} pieces per print',
+    tall: '{mm} mm tall',
     onSale: 'On sale',
     off: 'Switched off',
     switchOn: 'Switch on',

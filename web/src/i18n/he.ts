@@ -293,6 +293,9 @@ export const he: Same<Catalogue> = {
     away: 'מחוץ לחווה: מתקינים Tailscale (חינם) במחשב הזה ובטלפון, עם אותו חשבון, ומריצים במחשב את scripts\\remote_access.ps1. האפליקציה נפתחת בשם הפרטי של המחשב ב-Tailscale, רק למכשירים שלכם; שום פורט בנתב לא נפתח (README: Remote access).',
   },
   catalog: {
+    perPrintOne: 'חלק אחד בכל הדפסה',
+    perPrint: '{n} חלקים בכל הדפסה',
+    tall: 'גובה {mm} מ״מ',
     onSale: 'במכירה',
     off: 'כבוי',
     switchOn: 'הפעלה',

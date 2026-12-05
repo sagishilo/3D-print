@@ -60,6 +60,7 @@ const part = computed(() => {
       <span class="tag" :class="product.sliced ? 'ok' : 'warn'" :title="product.sliced ? `sliced${product.printer_model ? ` for ${product.printer_model}` : ''}` : 'model only: a real printer needs it sliced'">
         3MF · {{ product.sliced ? 'sliced' : 'unsliced' }}
       </span>
+      <span v-if="product.sliced && (product.pieces ?? 1) > 1" class="tag" :data-testid="`pieces-${product.sku}`">{{ t('catalog.perPrint', { n: product.pieces }) }}</span>
     </div>
     <span class="muted small">{{ CATEGORY_LABEL[product.category] ?? product.category }} · {{ product.material }} {{ product.color }} · {{ shekels(product.price_agorot) }}</span>
     <div v-if="product.source_url || product.licence_status === 'non_commercial' || product.licence_status === 'commercial' || product.trademarks?.length" class="rights">

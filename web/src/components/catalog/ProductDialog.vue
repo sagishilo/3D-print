@@ -313,6 +313,7 @@ onMounted(() => {
         <span>
           {{ upload.info.sliced ? `sliced (${upload.info.plates} plate${upload.info.plates === 1 ? '' : 's'})` : 'not sliced' }}
           · {{ upload.info.objects }} object{{ upload.info.objects === 1 ? '' : 's' }}
+          <template v-if="upload.info.sliced && upload.info.pieces"> · <span data-testid="upload-pieces">{{ upload.info.pieces > 1 ? t('catalog.perPrint', { n: upload.info.pieces }) : t('catalog.perPrintOne') }}</span></template>
           <template v-if="upload.info.footprint_mm"> · {{ upload.info.footprint_mm[0] }} × {{ upload.info.footprint_mm[1] }} mm</template>
         </span>
         <span v-if="upload.info.est_minutes != null">slicer: {{ minutes(upload.info.est_minutes) }} · {{ upload.info.est_grams }} g{{ upload.info.printer_model ? ` · printer ${upload.info.printer_model}` : '' }}</span>

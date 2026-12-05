@@ -141,8 +141,9 @@ class PersonalizationAgent(Agent):
         sha = hashlib.sha256(data).hexdigest()
         async with self.db.tx() as conn:
             seen = await (await conn.execute("SELECT * FROM catalog.studio_imports WHERE sha256 = %s", (sha,))).fetchone()
-        if seen:
-            return dict(seen)
+        if seen and seen["action"] in ("added", "updated"):
+            return dict(seen)                          # in the catalog: each content once
+        # skipped or failed before: looked at again (the reason may be gone: a newer farm reads more files)
         sku = studio.sku_from_name(file_name)
         details: dict = {}
         action, message = "failed", ""
@@ -162,7 +163,7 @@ class PersonalizationAgent(Agent):
             settings = studio.slice_settings(data)
             details = {"printer_model": info.printer_model, "filament": f"{material} {colour}", "colour_hex": fil[2],
                        "filaments": len(info.filaments) or 1, "grams": info.est_grams, "minutes": info.est_minutes,
-                       "presets": settings}
+                       "pieces": info.pieces, "max_z_mm": info.max_z_mm, "presets": settings}
             async with self.db.tx() as conn:
                 row = await self._product(conn, sku)
             design = info.design or {}
@@ -187,7 +188,10 @@ class PersonalizationAgent(Agent):
         async with self.db.tx() as conn:
             await conn.execute(
                 "INSERT INTO catalog.studio_imports (sha256, file_name, bytes, sku, action, message, details) "
-                "VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT (sha256) DO NOTHING",
+                "VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT (sha256) DO UPDATE SET file_name = EXCLUDED.file_name, "
+                "bytes = EXCLUDED.bytes, sku = EXCLUDED.sku, action = EXCLUDED.action, message = EXCLUDED.message, "
+                "details = EXCLUDED.details, seen_at = CASE WHEN catalog.studio_imports.action = EXCLUDED.action "
+                "THEN catalog.studio_imports.seen_at ELSE now() END",   # the same skip again keeps its place in the list
                 (sha, file_name[:200], len(data), sku if action in ("added", "updated", "failed") else None, action,
                  message[:300], Jsonb(details)))
         self.log.info("Bambu Studio: %s %s -> %s %s", file_name, action, sku, message)
@@ -326,7 +330,7 @@ class PersonalizationAgent(Agent):
                     "file_name": cmd.upload_name or path.name, "sliced": info.sliced,
                     "printer_model": info.printer_model, "footprint_w": info.footprint_mm[0],
                     "footprint_d": info.footprint_mm[1], "filament_count": max(len(info.filaments), 1),
-                    "max_z_mm": info.max_z_mm}
+                    "max_z_mm": info.max_z_mm, "pieces": info.pieces}
         elif row is None:
             return await self._reject(conn, env, cmd.sku, "upsert", "a new SKU needs its 3MF template", by)
 
@@ -579,10 +583,10 @@ class PersonalizationAgent(Agent):
         minutes = info.est_minutes or row["est_minutes"]
         await conn.execute(
             "UPDATE catalog.products SET file_uri = %s, sliced = true, printer_model = %s, est_grams = %s, "
-            "est_minutes = %s, estimated = %s, filament_count = %s, max_z_mm = %s, updated_by = %s, updated_at = now() "
-            "WHERE sku = %s",
+            "est_minutes = %s, estimated = %s, filament_count = %s, max_z_mm = %s, pieces = %s, updated_by = %s, "
+            "updated_at = now() WHERE sku = %s",
             (out.resolve().as_uri(), info.printer_model, grams, minutes, not (info.est_grams and info.est_minutes),
-             max(len(info.filaments), 1), info.max_z_mm, by, cmd.sku))
+             max(len(info.filaments), 1), info.max_z_mm, info.pieces, by, cmd.sku))
         await self.emit(conn, CatalogProductUpdated(sku=cmd.sku, name=row["name"], active=row["active"], sliced=True,
                                                     by=by), cause=env)
 

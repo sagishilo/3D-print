@@ -27,6 +27,7 @@ export interface CatalogProduct {
   tags: string[] // extra niches
   post_minutes?: number // finishing labour per piece (Wave 1 / M5)
   on_shelf?: number // finished pieces free on the shelf (Wave 1 / M4)
+  pieces?: number // pieces one print of the sliced template makes (3 cubes on the plate = 3)
   image_url?: string | null // the product picture (the 3MF's preview or an uploaded one), versioned: cache it freely
   image_source?: '3mf' | 'upload' | null
   // where it comes from (contracts/sources.py): its model page, designer and licence, and what the licence allows
@@ -64,7 +65,7 @@ export interface StudioState {
     sku: string | null
     action: 'added' | 'updated' | 'skipped' | 'failed'
     message: string
-    details: { printer_model?: string | null; filament?: string; grams?: number | null; minutes?: number | null }
+    details: { printer_model?: string | null; filament?: string; grams?: number | null; minutes?: number | null; pieces?: number; max_z_mm?: number | null }
     seen_at: string
   }[]
 }
@@ -160,6 +161,8 @@ export interface ThreeMfInfo {
   filament: string | null
   warnings: string[]
   design?: DesignMeta | null
+  pieces?: number // copies of the product on the sliced plate
+  max_z_mm?: number | null
 }
 
 export interface Upload {

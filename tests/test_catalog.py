@@ -70,7 +70,64 @@ def sliced_model() -> bytes:
     })
 
 
+def stripped_export(names: tuple[str, ...] = ("Cube", "Cube", "Cube"), *, plate_json: bool = True) -> bytes:
+    """Bambu Studio's "Export plate sliced file": no meshes at all (an empty build), only the plate's G-code and its
+    metadata. Each object is 20 x 20 mm, 30 mm apart in x; 32 mm tall; 2 h 14 min; 52.35 g of blue PLA (A1 mini)."""
+    objects = [{"name": n, "id": 100 + i, "area": 400.0, "layer_height": 0.2,
+                "bbox": [10 + 30 * i, 10, 30 + 30 * i, 30]} for i, n in enumerate(names)]
+    bbox_all = [10, 10, 30 + 30 * (len(names) - 1), 30]
+    slice_info = ('<?xml version="1.0" encoding="UTF-8"?><config><plate>'
+                  '<metadata key="index" value="1"/><metadata key="printer_model_id" value="N1"/>'
+                  '<metadata key="prediction" value="8016"/><metadata key="weight" value="52.35"/>'
+                  + "".join(f'<object identify_id="{o["id"]}" name="{o["name"]}" skipped="false"/>' for o in objects)
+                  + '<object identify_id="999" name="Skipped one" skipped="true"/>'
+                  '<filament id="1" type="PLA" color="#0086D6" used_m="17.27" used_g="52.35"/></plate></config>')
+    files: dict[str, str | bytes] = {
+        "3D/3dmodel.model": f'<model {NS}><metadata name="Application">BambuStudio-02.09.02.62</metadata>'
+                            "<resources>\n </resources><build/></model>",
+        "Metadata/plate_1.gcode": "; HEADER_BLOCK_START\n; total layer number: 160\n; max_z_height: 32.00\n"
+                                  "; HEADER_BLOCK_END\nG28\n",
+        "Metadata/slice_info.config": slice_info,
+    }
+    if plate_json:
+        import json
+
+        files["Metadata/plate_1.json"] = json.dumps({"bbox_all": bbox_all, "bbox_objects": objects, "version": 2})
+    return three_mf(files)
+
+
 # ---------------------------------------------------------------- 3MF inspection
+
+
+def test_a_bambu_studio_plate_export_without_meshes_is_a_sliced_template():
+    info = inspect_3mf(stripped_export())
+    assert info.sliced and info.plates == 1 and info.warnings == ()
+    assert (info.pieces, info.objects) == (3, 3)                    # 3 copies of "Cube": one print makes 3
+    assert info.footprint_mm == (80, 20) and info.piece_footprint_mm == (20, 20)
+    assert (info.est_minutes, info.est_grams, info.printer_model, info.max_z_mm) == (133.6, 52.4, "N1", 32.0)
+    assert info.filaments == ((1, "PLA", "#0086D6"),)
+    assert info.as_dict()["pieces"] == 3 and info.as_dict()["piece_footprint_mm"] == [20, 20]
+
+
+@pytest.mark.parametrize(("names", "pieces", "piece_size"), [
+    (("Cube",), 1, (20, 20)),
+    (("Box", "Lid"), 1, None),                                        # two parts of one product
+    (("Box", "Lid", "Box", "Lid", "Box", "Lid"), 3, None),            # three products of two parts each
+    (("Box", "Lid", "Lid"), 1, None),                                 # not even sets: counted as one
+])
+def test_pieces_per_print_counts_copies_not_parts(names, pieces, piece_size):
+    info = inspect_3mf(stripped_export(names))
+    assert (info.pieces, info.piece_footprint_mm) == (pieces, piece_size)
+
+
+def test_without_the_plate_file_the_slicers_object_list_counts_the_pieces():
+    info = inspect_3mf(stripped_export(("Cube", "Cube"), plate_json=False))
+    assert info.pieces == 2 and info.footprint_mm is None and info.piece_footprint_mm is None
+    assert any("size was not found" in w for w in info.warnings)
+
+
+def test_an_unsliced_template_makes_one_piece_per_print():
+    assert inspect_3mf(plain_model()).pieces == 1 and inspect_3mf(sliced_model()).pieces == 1
 
 
 def test_an_unsliced_model_gives_its_footprint_even_when_rotated():
