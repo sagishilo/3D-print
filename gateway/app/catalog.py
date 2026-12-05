@@ -178,6 +178,21 @@ async def product(sku: str, request: Request):
     return _product(row)
 
 
+@router.get("/studio", dependencies=[Depends(auth.require_auth)])
+async def studio(request: Request, limit: int = Query(30, ge=1, le=200)):
+    """Bambu Studio on this PC (personalization agent, printfarm/studio.py): the printer and filament presets it found,
+    and what became of the sliced files saved into the watched folder."""
+    db = request.app.state.db
+    presets = await db.fetchall("SELECT kind, data, updated_at FROM catalog.studio_presets ORDER BY kind, name")
+    imports = await db.fetchall("SELECT sha256, file_name, bytes, sku, action, message, details, seen_at "
+                                "FROM catalog.studio_imports ORDER BY seen_at DESC LIMIT %s", (limit,))
+    return {"watch_folder": r"imports\sliced", "connected": bool(presets),
+            "presets_at": max((r["updated_at"] for r in presets), default=None),
+            "printers": [r["data"] for r in presets if r["kind"] == "printer"],
+            "filaments": [r["data"] for r in presets if r["kind"] == "filament"],
+            "imports": imports}
+
+
 @router.get("/products/{sku}/image", dependencies=[Depends(auth.require_auth)])
 async def product_image(sku: str, request: Request):
     """The product's picture (the 3MF's preview or an uploaded one). Served only as the type its bytes show."""
