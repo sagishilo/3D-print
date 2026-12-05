@@ -50,6 +50,25 @@ export interface PrintReadiness {
   printers: { printer_id: string; ok: boolean; reason: string }[]
 }
 
+/** GET /catalog/studio: Bambu Studio on this PC (printfarm/studio.py). */
+export interface StudioState {
+  watch_folder: string
+  connected: boolean // its presets were found (the folders are mounted)
+  presets_at: string | null
+  printers: { name: string; model: string; nozzle_mm: number | null; bed_mm: [number, number] | null; max_z_mm: number | null; user: boolean }[]
+  filaments: { name: string; models: string[]; type: string; vendor: string; cost_per_kg: number | null; density: number | null; nozzle_temp: number | null; colour: string; user: boolean }[]
+  imports: {
+    sha256: string
+    file_name: string
+    bytes: number
+    sku: string | null
+    action: 'added' | 'updated' | 'skipped' | 'failed'
+    message: string
+    details: { printer_model?: string | null; filament?: string; grams?: number | null; minutes?: number | null }
+    seen_at: string
+  }[]
+}
+
 export interface PrintJob {
   order_id: string
   status: 'queued' | 'scheduled' | 'printing'

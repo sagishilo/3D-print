@@ -298,6 +298,40 @@ The scheduler and the printer both check every plate (`fleet/policy.py` `unfit`,
     If a start fails, the plate's reason says why: the printer's reply, an AMS mismatch, the wrong model, or too tall. Send me that line.
 15. **Optional:** measure each printer with a smart plug over a long print and put the average in `watts` (fleet.toml) for exact electricity costs.
 
+## Bambu Studio: presets and sliced exports, straight into the Catalog
+
+Bambu Studio on the farm PC feeds the farm through two **read-only** folders (the personalization agent, which owns
+the Catalog, reads them; `src/printfarm/studio.py`):
+
+- **Your sliced exports.** In Bambu Studio: *File › Export › Export plate sliced file* (one plate per file), saved
+  into `C:\dev\3D_Printer\imports\sliced`. Within seconds each file:
+  - becomes a **Catalog draft**, switched off, price 0, with the slicer's printer model, filament type and colour,
+    print time and weight (and designer and licence when the 3MF carries them). Give it a name and price, switch it on;
+  - or, when its file name gives an existing product's SKU (`Cube 20mm.gcode.3mf` → `CUBE-20MM`), **updates that
+    product's template**, keeping your name, price and switch;
+  - or is skipped with the reason (not sliced, several plates). Each file content is handled once.
+- **Your presets.** Bambu Studio's printer and filament presets (`%APPDATA%\BambuStudio\system` and `\user`),
+  resolved through their parents: the A1 and A1 mini printer profiles, and the filament profiles for them (type,
+  brand, density, temperature, Bambu Studio's cost per kg). Re-read about once a minute when they change.
+
+Catalog › **Bambu Studio** shows the folder, every import and its result, and the presets.
+
+Setup (once): `.env` gets the Bambu Studio folder with forward slashes, then the agent is restarted:
+
+```text
+BAMBU_STUDIO_DIR=C:/Users/<you>/AppData/Roaming/BambuStudio
+```
+
+```powershell
+docker compose --profile p1a1 up -d personalization
+```
+
+What is never shared: the rest of the Bambu Studio folder. Its `BambuStudio.conf` holds your printers' LAN access
+codes, so only the `system` and `user` preset folders are mounted, read-only, and nothing is ever written there.
+Docker on Windows passes no file events from Windows folders into containers, so the folder is checked every 5 s
+(a file is taken once its size and time hold still, never half-written). Colours are not in Bambu Studio's presets
+(it keeps them per project and in the AMS): the farm takes them from the sliced file and, live, from the printers.
+
 ## Remote access: the dashboard from anywhere, privately (Tailscale, free)
 
 The dashboard stays on this PC. Tailscale joins the PC, your phone and your laptop into a private, encrypted network

@@ -282,3 +282,18 @@ def test_print_refuses_a_file_no_printer_can_print_and_queues_one_that_waits(cli
     body["items"][0]["sku"] = "CUBE-1"
     ok = client.post("/api/v1/commands/catalog.batch", headers={**csrf(client), "Idempotency-Key": KEY}, json=body)
     assert ok.status_code == 202
+
+
+def test_bambu_studio_presets_and_imports(client):
+    db = client.app.state.db
+    assert client.get("/api/v1/catalog/studio").json()["connected"] is False      # nothing mounted yet
+    db.rows["FROM catalog.studio_presets"] = [
+        {"kind": "filament", "data": {"name": "Bambu PLA Basic @BBL A1M", "type": "PLA"}, "updated_at": "2026-12-05T18:00:00Z"},
+        {"kind": "printer", "data": {"name": "Bambu Lab A1 mini 0.4 nozzle", "model": "a1-mini"},
+         "updated_at": "2026-12-05T18:00:00Z"}]
+    db.rows["FROM catalog.studio_imports"] = [{"sha256": "a" * 64, "file_name": "cube.gcode.3mf", "bytes": 9, "sku": "CUBE",
+                                              "action": "added", "message": "added as a draft", "details": {}, "seen_at": None}]
+    body = client.get("/api/v1/catalog/studio").json()
+    assert body["connected"] and body["watch_folder"] == r"imports\sliced"
+    assert [p["name"] for p in body["printers"]] == ["Bambu Lab A1 mini 0.4 nozzle"]
+    assert body["filaments"][0]["type"] == "PLA" and body["imports"][0]["action"] == "added"

@@ -202,6 +202,19 @@ services:
   personalization:
     <<: *agent
     command: ["agent", "personalization"]
+    environment:
+      <<: *agent-env
+      STUDIO_WATCH_DIR: /app/imports/sliced
+      STUDIO_PRESETS_DIR: /app/bambu-studio
+    volumes:
+      - artifacts:/app/var/artifacts
+      - ./config:/app/config:ro
+      # Bambu Studio on this PC (README "Bambu Studio"), read-only: the folder you save "Export plate sliced file"
+      # into, and Bambu Studio's preset folders. Never the whole Bambu Studio folder: its BambuStudio.conf holds the
+      # printers' LAN access codes. BAMBU_STUDIO_DIR (.env) = %APPDATA%\BambuStudio, written with forward slashes.
+      - ./imports/sliced:/app/imports/sliced:ro
+      - ${BAMBU_STUDIO_DIR:-./imports/no-bambu-studio}/system:/app/bambu-studio/system:ro
+      - ${BAMBU_STUDIO_DIR:-./imports/no-bambu-studio}/user:/app/bambu-studio/user:ro
 
   fleet:
     <<: *agent

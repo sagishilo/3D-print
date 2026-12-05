@@ -9,6 +9,7 @@ import { useRoute, useRouter } from 'vue-router'
 import ProductCard from '@/components/catalog/ProductCard.vue'
 import AssignNicheDialog from '@/components/catalog/AssignNicheDialog.vue'
 import ProductDialog from '@/components/catalog/ProductDialog.vue'
+import StudioDialog from '@/components/catalog/StudioDialog.vue'
 import NicheFilterBar from '@/components/ui/NicheFilterBar.vue'
 import Icon from '@/components/ui/Icon.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
@@ -38,6 +39,7 @@ watch([() => catalog.category, () => catalog.sort, () => catalog.showInactive], 
 
 const dialog = ref<{ product: CatalogProduct | null; linkFirst?: boolean } | null>(null)
 const assigning = ref(false)
+const studioOpen = ref(false)
 const route = useRoute()
 const router = useRouter()
 // ?new=1 (the command palette): open Import 3MF once.
@@ -106,6 +108,7 @@ async function queue() {
     </div>
     <div class="head-actions">
       <button v-can="'operator'" type="button" class="btn" data-testid="assign-niche" data-tour="catalog-assign-niche" :disabled="!catalog.products.length" @click="assigning = true"><Icon name="tag" :size="14" />Assign niche</button>
+      <button type="button" class="btn" data-testid="open-studio" @click="studioOpen = true"><Icon name="download" :size="14" />{{ t('studio.title') }}</button>
       <button v-can="'operator'" type="button" class="btn" data-testid="import-link" @click="dialog = { product: null, linkFirst: true }"><Icon name="external" :size="14" />{{ t('catalog.importLink') }}</button>
       <button v-can="'operator'" type="button" class="btn btn-primary" data-testid="import-3mf" @click="dialog = { product: null }"><Icon name="plus" :size="14" />Import 3MF</button>
     </div>
@@ -185,6 +188,7 @@ async function queue() {
   </section>
 
   <ProductDialog v-if="dialog" :product="dialog.product" :categories="catalog.categories" :link-first="dialog.linkFirst" @close="dialog = null" />
+  <StudioDialog v-if="studioOpen" @close="studioOpen = false; catalog.reloadSoon()" />
   <AssignNicheDialog v-if="assigning" :products="catalog.products" @close="assigning = false" />
 </template>
 

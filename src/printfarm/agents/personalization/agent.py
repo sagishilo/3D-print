@@ -8,11 +8,14 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import os
 import re
+import time
 from pathlib import Path
 
 from psycopg.types.json import Jsonb
 
+from printfarm import studio
 from printfarm.agents.base import Agent, on
 from printfarm.agents.personalization.catalog import (
     InvalidThreeMf,
@@ -24,6 +27,7 @@ from printfarm.agents.personalization.catalog import (
 from printfarm.agents.personalization.nameplate import InvalidText, NameplateSpec, generate, safe_name
 from printfarm.agents.personalization.slicer import SliceError, find_slicer, slice_3mf
 from printfarm.agents.telemetry.platefiles import local_path
+from printfarm.contracts import new_message
 from printfarm.contracts.catalog import (
     MAX_IMAGE_BYTES,
     REFERENCES_SQL,
@@ -51,13 +55,144 @@ from printfarm.contracts.messages import (
     UpsertNiche,
 )
 from printfarm.contracts.sources import licence_check, parse_model_url
+from printfarm.filament import color_name
 
 NO_SLICER = ("no slicer is installed next to the personalization agent: slice the template in Bambu Studio or "
              "OrcaSlicer (one plate, File > Export > Export plate sliced file) and import that 3MF for the same SKU")
 
 
+STUDIO_POLL_S = 5          # the watched folder (Docker on Windows passes no file events: it is polled)
+STUDIO_PRESETS_S = 60      # Bambu Studio's presets: thousands of files, re-read when they changed, at most this often
+STUDIO_BY = "bambu-studio"
+
+
 class PersonalizationAgent(Agent):
     name = "personalization"
+
+    async def on_start(self) -> None:
+        # Bambu Studio on this PC (docker-compose.yml mounts, printfarm/studio.py): only when the folders are mounted.
+        self._studio_watch = Path(os.getenv("STUDIO_WATCH_DIR", "") or "/nonexistent")
+        self._studio_presets = Path(os.getenv("STUDIO_PRESETS_DIR", "") or "/nonexistent")
+        if self._studio_watch.is_dir() or self._studio_presets.is_dir():
+            self.log.info("Bambu Studio: watching %s, presets from %s", self._studio_watch, self._studio_presets)
+            self.spawn(self._studio_loop())
+
+    # ------------------------------------------------------------ Bambu Studio (presets, sliced exports)
+
+    async def _studio_loop(self) -> None:
+        last: dict[str, tuple[int, float]] = {}       # file -> (size, mtime) at the previous scan
+        done: dict[str, tuple[int, float]] = {}       # file -> (size, mtime) handled
+        presets_sig, presets_at = None, 0.0
+        while True:
+            try:
+                if time.monotonic() - presets_at >= STUDIO_PRESETS_S:
+                    presets_at = time.monotonic()
+                    presets_sig = await self.studio_presets(presets_sig)
+                await self.studio_scan(last, done)
+            except Exception:  # noqa: BLE001 - one bad file or scan must not stop the watcher
+                self.log.exception("Bambu Studio scan failed")
+            await asyncio.sleep(STUDIO_POLL_S)
+
+    def _presets_signature(self) -> tuple[int, float]:
+        files = list(self._studio_presets.rglob("*.json")) if self._studio_presets.is_dir() else []
+        return len(files), max((f.stat().st_mtime for f in files), default=0.0)
+
+    async def studio_presets(self, previous=None):
+        """Re-read Bambu Studio's printer and filament presets when they changed; keep this farm's in the database."""
+        sig = await asyncio.to_thread(self._presets_signature)
+        if sig == previous or not self._studio_presets.is_dir():
+            return sig
+        presets = await asyncio.to_thread(lambda: studio.merge(studio.load_presets(self._studio_presets / "system"),
+                                                               studio.load_presets(self._studio_presets / "user")))
+        rows = [("printer", x["name"], x) for x in studio.printer_profiles(presets)] + \
+               [("filament", x["name"], x) for x in studio.filament_profiles(presets)]
+        async with self.db.tx() as conn:
+            await conn.execute("DELETE FROM catalog.studio_presets")
+            for kind, name, data in rows:
+                await conn.execute("INSERT INTO catalog.studio_presets (kind, name, data) VALUES (%s, %s, %s)",
+                                   (kind, name, Jsonb(data)))
+        self.log.info("Bambu Studio presets: %d printer, %d filament", sum(r[0] == "printer" for r in rows),
+                      sum(r[0] == "filament" for r in rows))
+        return sig
+
+    async def studio_scan(self, last: dict, done: dict) -> list[dict]:
+        """One look at the watched folder: a file whose size and time held still since the last look (no longer being
+        written) is handled once per content. Returns what was handled (tests)."""
+        handled = []
+        for path in await asyncio.to_thread(lambda: list(studio.sliced_files(self._studio_watch))):
+            try:
+                st = path.stat()
+            except OSError:
+                continue
+            key = (st.st_size, st.st_mtime)
+            if last.get(path.name) != key:
+                last[path.name] = key                  # new or still changing: look again next time
+                continue
+            if done.get(path.name) == key:
+                continue
+            done[path.name] = key
+            data = await asyncio.to_thread(path.read_bytes)
+            handled.append(await self.studio_ingest(path.name, data))
+        return handled
+
+    async def studio_ingest(self, file_name: str, data: bytes) -> dict:
+        """A sliced export becomes a catalog draft (switched off, price 0), or updates the product with the SKU its
+        file name gives. Each content once; the outcome is kept in catalog.studio_imports."""
+        sha = hashlib.sha256(data).hexdigest()
+        async with self.db.tx() as conn:
+            seen = await (await conn.execute("SELECT * FROM catalog.studio_imports WHERE sha256 = %s", (sha,))).fetchone()
+        if seen:
+            return dict(seen)
+        sku = studio.sku_from_name(file_name)
+        details: dict = {}
+        action, message = "failed", ""
+        try:
+            info = await asyncio.to_thread(inspect_3mf, data)
+        except InvalidThreeMf as exc:
+            info, action, message = None, "skipped", f"not a usable 3MF: {exc}"
+        if info is not None and not info.sliced:
+            action, message = "skipped", ("not sliced: in Bambu Studio use File > Export > Export plate sliced file "
+                                          "and save it into this folder")
+        elif info is not None and info.plates > 1:
+            action, message = "skipped", f"{info.plates} sliced plates: export one plate per file"
+        elif info is not None:
+            fil = info.filaments[0] if info.filaments else (0, info.filament or "PLA", "")
+            material = (fil[1] or info.filament or "PLA")[:20]
+            colour = color_name(fil[2]) or "black"
+            settings = studio.slice_settings(data)
+            details = {"printer_model": info.printer_model, "filament": f"{material} {colour}", "colour_hex": fil[2],
+                       "filaments": len(info.filaments) or 1, "grams": info.est_grams, "minutes": info.est_minutes,
+                       "presets": settings}
+            async with self.db.tx() as conn:
+                row = await self._product(conn, sku)
+            design = info.design or {}
+            stem = re.sub(r"(\.gcode)?\.3mf$", "", file_name, flags=re.I)
+            cmd = UpsertCatalogProduct(
+                sku=sku, name=(row["name"] if row else (design.get("title") or stem))[:80],
+                category=row["category"] if row else "other", material=material, color=colour[:20],
+                price_agorot=row["price_agorot"] if row else 0, upload=sha, upload_name=file_name[:120],
+                active=row["active"] if row else False, changed_by=STUDIO_BY)
+            await self.bus.blob_put(UPLOAD_BUCKET, sha, data)
+            self._last_reject = ""
+            async with self.db.tx() as conn:
+                await self.upsert_product(new_message(cmd, source=self.source), cmd, conn)
+            async with self.db.tx() as conn:
+                after = await self._product(conn, sku)
+            if after is not None and after["file_sha256"] == sha:
+                action = "updated" if row else "added"
+                message = ("new template for this product" if row else
+                           "added as a draft, switched off: set its name and price, then switch it on")
+            else:
+                action, message = "failed", self._last_reject or "the catalog did not take the file"
+        async with self.db.tx() as conn:
+            await conn.execute(
+                "INSERT INTO catalog.studio_imports (sha256, file_name, bytes, sku, action, message, details) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT (sha256) DO NOTHING",
+                (sha, file_name[:200], len(data), sku if action in ("added", "updated", "failed") else None, action,
+                 message[:300], Jsonb(details)))
+        self.log.info("Bambu Studio: %s %s -> %s %s", file_name, action, sku, message)
+        return {"sha256": sha, "file_name": file_name, "sku": sku, "action": action, "message": message,
+                "details": details}
 
     @on("cmd.personalization.generate_nameplate")
     async def generate_nameplate(self, env, cmd: GenerateNameplate, conn):
@@ -126,6 +261,7 @@ class PersonalizationAgent(Agent):
 
     async def _reject(self, conn, env, sku: str, action: str, reason: str, by: str) -> None:
         self.log.info("catalog %s %s refused: %s", action, sku, reason)
+        self._last_reject = reason              # the Bambu Studio watcher reports it with the file
         await self.emit(conn, CatalogProductRejected(sku=sku, action=action, reason=reason, by=by or "unknown"), cause=env)
 
     async def _image(self, conn, sku: str):
