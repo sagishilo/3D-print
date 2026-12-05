@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute } from 'vue-router'
 
 import Icon from '@/components/ui/Icon.vue'
-import { GROUPS, NAV } from '@/nav'
+import { inMore, NAV } from '@/nav'
 import { useAuth } from '@/stores/auth'
 import { usePrefs } from '@/stores/prefs'
 import { usePrinters } from '@/stores/printers'
@@ -20,7 +20,31 @@ const prefs = usePrefs()
 const system = useSystem()
 // Only the screens this person's role may open.
 const visible = computed(() => NAV.filter((n) => !n.minRole || auth.can(n.minRole)))
-const groups = computed(() => GROUPS.filter((g) => visible.value.some((n) => n.group === g)))
+const mainItems = computed(() => visible.value.filter((n) => n.main))
+const moreItems = computed(() => visible.value.filter((n) => !n.main))
+
+// "More": closed by default in Simple mode, open in Expert; it opens by itself when you are on one of its screens and
+// remembers what you chose in this browser.
+const MORE_KEY = 'pf-nav-more'
+function savedMore(): boolean | null {
+  try {
+    const v = localStorage.getItem(MORE_KEY)
+    return v === null ? null : v === '1'
+  } catch {
+    return null
+  }
+}
+const moreOpen = ref(savedMore() ?? prefs.expert)
+watch(() => route.path, (p) => { if (inMore(p)) moreOpen.value = true }, { immediate: true })
+function toggleMore() {
+  moreOpen.value = !moreOpen.value
+  try {
+    localStorage.setItem(MORE_KEY, moreOpen.value ? '1' : '0')
+  } catch {
+    /* storage blocked: it still toggles */
+  }
+}
+
 const printers = usePrinters()
 const inventory = useInventory()
 
@@ -36,6 +60,8 @@ const badges = computed<Record<string, { n: number; tone: string }>>(() => {
   }
 })
 
+const moreBadge = computed(() => moreItems.value.reduce((n, i) => n + (badges.value[i.to]?.n ?? 0), 0))
+
 const AGENT_TONE: Record<string, string> = { healthy: 'ok', late: 'warn', down: 'danger', planned: 'idle' }
 </script>
 
@@ -50,15 +76,37 @@ const AGENT_TONE: Record<string, string> = { healthy: 'ok', late: 'warn', down: 
     </div>
 
     <div class="groups">
-      <template v-for="g in groups" :key="g">
-        <span class="group">{{ t(`nav.groups.${g}`) }}</span>
+      <RouterLink
+        v-for="item in mainItems"
+        :key="item.to"
+        :to="item.to"
+        class="item main"
+        :class="{ active: route.path.startsWith(`${item.to}/`) }"
+        active-class="active"
+        :data-testid="`nav-${item.id}`"
+        @click="$emit('navigate')"
+      >
+        <Icon :name="item.icon" :size="18" />
+        <span>{{ t(`nav.${item.id}`) }}</span>
+        <span v-if="badges[item.to]?.n" class="badge" :class="badges[item.to].tone">{{ badges[item.to].n }}</span>
+      </RouterLink>
+
+      <button v-if="moreItems.length" type="button" class="item more-toggle" :aria-expanded="moreOpen" aria-controls="nav-more-list"
+        :title="t('nav.moreHint')" data-testid="nav-more" @click="toggleMore">
+        <Icon name="more" :size="18" />
+        <span>{{ t('nav.more') }}</span>
+        <span v-if="!moreOpen && moreBadge" class="badge danger">{{ moreBadge }}</span>
+        <Icon name="chevron" :size="14" class="chev" :class="{ open: moreOpen }" />
+      </button>
+      <div v-show="moreOpen" id="nav-more-list" class="more-list" data-testid="nav-more-list">
         <RouterLink
-          v-for="item in visible.filter((n) => n.group === g)"
+          v-for="item in moreItems"
           :key="item.to"
           :to="item.to"
           class="item"
           :class="{ active: route.path.startsWith(`${item.to}/`) }"
           active-class="active"
+          :data-testid="`nav-${item.id}`"
           @click="$emit('navigate')"
         >
           <Icon :name="item.icon" />
@@ -66,7 +114,7 @@ const AGENT_TONE: Record<string, string> = { healthy: 'ok', late: 'warn', down: 
           <span v-if="item.phase" class="soon" :title="`Arrives in phase ${item.phase}`">P{{ item.phase }}</span>
           <span v-else-if="badges[item.to]?.n" class="badge" :class="badges[item.to].tone">{{ badges[item.to].n }}</span>
         </RouterLink>
-      </template>
+      </div>
     </div>
 
     <div class="agents">
@@ -161,6 +209,39 @@ const AGENT_TONE: Record<string, string> = { healthy: 'ok', late: 'warn', down: 
 }
 .item .badge {
   margin-inline-start: auto;
+}
+.item.main {
+  min-height: 44px;
+  font: 600 14px var(--font);
+}
+.more-toggle {
+  background: none;
+  width: 100%;
+  cursor: pointer;
+  margin-top: 8px;
+  text-align: start;
+}
+.more-toggle .chev {
+  margin-inline-start: auto;
+  transition: transform 0.15s;
+}
+.more-toggle .badge + .chev {
+  margin-inline-start: 6px;
+}
+.chev.open {
+  transform: rotate(90deg);
+}
+[dir='rtl'] .chev:not(.open) {
+  transform: rotate(180deg);
+}
+.more-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-inline-start: 8px;
+}
+.more-list .item {
+  min-height: 36px;
 }
 .soon {
   margin-inline-start: auto;

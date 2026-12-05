@@ -74,7 +74,7 @@ test('the phone app: manifest, service worker and the farm’s certificate', asy
 })
 
 const SCREENS: [string, string, RegExp][] = [
-  ['/today', 'today', /היום/],
+  ['/today', 'today', /בית/],
   ['/orders', 'orders', /מסלול ההזמנות/],
   ['/schedule', 'schedule', /לוח הדפסות/],
   ['/fleet', 'fleet', /צי המדפסות/],
@@ -93,7 +93,7 @@ test('the dashboard in Hebrew, right to left, screen by screen', async ({ page }
   await Promise.all([page.waitForEvent('load'), page.getByTestId('lang-he').click()])
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
   await expect(page.locator('html')).toHaveAttribute('lang', 'he')
-  await expect(page.locator('nav')).toContainText('מסלול ההזמנות')
+  await expect(page.locator('nav')).toContainText('הזמנות')
   for (const [path, name, heading] of SCREENS) {
     await page.goto(path)
     await expect(page.locator('h1').first()).toContainText(heading, { timeout: 20_000 })
@@ -126,5 +126,5 @@ test('Hebrew fits a phone, and the language switches back', async ({ page }) => 
   await page.locator('[data-testid="user-menu"]').click()
   await Promise.all([page.waitForEvent('load'), page.getByTestId('lang-en').click()])
   await expect(page.locator('html')).toHaveAttribute('dir', 'ltr')
-  await expect(page.locator('nav')).toContainText('Order Pipeline')
+  await expect(page.locator('nav')).toContainText('Orders')
 })

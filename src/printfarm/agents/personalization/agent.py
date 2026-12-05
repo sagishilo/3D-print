@@ -49,6 +49,7 @@ from printfarm.contracts.messages import (
     NicheRejected,
     NicheUpdated,
     PrepareCatalogItem,
+    RetryStudioImport,
     SetCatalogProductActive,
     SliceCatalogProduct,
     UpsertCatalogProduct,
@@ -73,6 +74,7 @@ class PersonalizationAgent(Agent):
         # Bambu Studio on this PC (docker-compose.yml mounts, printfarm/studio.py): only when the folders are mounted.
         self._studio_watch = Path(os.getenv("STUDIO_WATCH_DIR", "") or "/nonexistent")
         self._studio_presets = Path(os.getenv("STUDIO_PRESETS_DIR", "") or "/nonexistent")
+        self._studio_done: dict[str, tuple[int, float]] = {}
         if self._studio_watch.is_dir() or self._studio_presets.is_dir():
             self.log.info("Bambu Studio: watching %s, presets from %s", self._studio_watch, self._studio_presets)
             self.spawn(self._studio_loop())
@@ -81,7 +83,7 @@ class PersonalizationAgent(Agent):
 
     async def _studio_loop(self) -> None:
         last: dict[str, tuple[int, float]] = {}       # file -> (size, mtime) at the previous scan
-        done: dict[str, tuple[int, float]] = {}       # file -> (size, mtime) handled
+        done = self._studio_done                      # file -> (size, mtime) handled ("Try again" forgets one)
         presets_sig, presets_at = None, 0.0
         while True:
             try:
@@ -197,6 +199,13 @@ class PersonalizationAgent(Agent):
         self.log.info("Bambu Studio: %s %s -> %s %s", file_name, action, sku, message)
         return {"sha256": sha, "file_name": file_name, "sku": sku, "action": action, "message": message,
                 "details": details}
+
+    @on("cmd.personalization.studio_retry")
+    async def studio_retry(self, env, cmd: RetryStudioImport, conn):
+        """Settings › Try again: the next scan reads this file again (a skipped or failed content is inspected anew)."""
+        forgot = getattr(self, "_studio_done", {}).pop(cmd.file_name, None) is not None
+        self.log.info("Bambu Studio: %s asked to look at %s again (%s)", cmd.requested_by or "unknown", cmd.file_name,
+                      "next scan" if forgot else "not handled yet")
 
     @on("cmd.personalization.generate_nameplate")
     async def generate_nameplate(self, env, cmd: GenerateNameplate, conn):

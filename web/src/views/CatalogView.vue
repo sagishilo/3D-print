@@ -47,6 +47,11 @@ if (route.query.new === '1') {
   dialog.value = { product: null }
   void router.replace({ query: {} })
 }
+// ?show=drafts (Home's "new products from Bambu Studio"): the switched-off products too, where the drafts are.
+if (route.query.show === 'drafts') {
+  catalog.showInactive = true
+  void router.replace({ query: {} })
+}
 const bed = computed<[number, number]>(() => catalog.estimate?.bed_mm ?? [256, 256])
 const total = computed(() => Object.values(catalog.counts).reduce((a, b) => a + b, 0))
 const est = computed(() => catalog.estimate)

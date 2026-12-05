@@ -121,7 +121,7 @@ test('the tour is closed with Escape and the dashboard works again', async ({ pa
   await expect(page.getByTestId('tour-bubble')).toHaveAttribute('data-step', 'sidebar')
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('tour')).toHaveCount(0)
-  await page.getByRole('link', { name: 'Order Pipeline' }).click()
+  await page.getByTestId('nav-orders').click()
   await expect(page).toHaveURL(/\/orders$/)
 })
 

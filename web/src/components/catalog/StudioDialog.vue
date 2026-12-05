@@ -7,7 +7,7 @@ import { useI18n } from 'vue-i18n'
 
 import Icon from '@/components/ui/Icon.vue'
 import { errorText } from '@/lib/api'
-import type { StudioState } from '@/lib/catalog'
+import { STUDIO_FOLDER, type StudioState } from '@/lib/catalog'
 import { useCatalog } from '@/stores/catalog'
 
 const emit = defineEmits<{ close: [] }>()
@@ -55,7 +55,7 @@ const fmt = (n: number | null | undefined, d = 0) => (n == null ? '—' : n.toFi
       <div class="how" data-testid="studio-how">
         <b>{{ t('studio.howTitle') }}</b>
         <span>{{ t('studio.how') }}</span>
-        <code class="mono" translate="no">C:\dev\3D_Printer\imports\sliced</code>
+        <code class="mono" translate="no">{{ STUDIO_FOLDER }}</code>
         <span class="muted small">{{ t('studio.howNew') }}</span>
       </div>
       <p v-if="error" class="err" role="alert">{{ error }}</p>

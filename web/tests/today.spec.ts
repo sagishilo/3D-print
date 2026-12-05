@@ -76,7 +76,7 @@ describe('the Today screen', () => {
     vi.spyOn(useConfirm(), 'ask').mockResolvedValue(true)
     const w = mount(TodayView, { global: { plugins: [anyRoute()] } })
     await flushPromises()
-    expect(w.get('[data-testid="today-item-suspect:4"]').text()).toContain('Camera')
+    expect(w.get('[data-testid="today-item-suspect:4"]').text()).toContain('Check x1: the camera sees a likely failure')
     await w.get('[data-testid="today-alt-suspect:4"]').trigger('click')
     await flushPromises()
     const post = calls.find((c) => c.method === 'POST')
@@ -87,7 +87,11 @@ describe('the Today screen', () => {
     serve(on('GET', /\/api\/v1\/today/, () => json(200, { now: [], today: [], week: [], count: 0, generated_at: '' })))
     const w = mount(TodayView, { global: { plugins: [anyRoute()] } })
     await flushPromises()
-    expect(w.text()).toContain('All clear')
+    expect(w.get('[data-testid="today-clear"]').text()).toContain('Nothing needs you right now')   // Simple: Home
+    useAuth().prefs = { mode: 'expert' }
+    const x = mount(TodayView, { global: { plugins: [anyRoute()] } })
+    await flushPromises()
+    expect(x.text()).toContain('All clear')                                                      // Expert: the table
   })
 })
 
@@ -190,20 +194,21 @@ describe('the redesigned Today', () => {
 
   it('filters the tasks in one click, and the urgent KPI is a shortcut', async () => {
     serve(on('GET', '/api/v1/today', () => json(200, LIST)), on('GET', '/api/v1/today/summary', () => json(200, SUMMARY)))
-    useAuth().prefs = { mode: 'simple' }
+    useAuth().prefs = { mode: 'expert' }                 // the table and its filters are Expert mode's
     const w = mount(TodayView, { global: { plugins: [anyRoute()] } })
     await flushPromises()
-    expect(w.get('[data-testid="filter-now"]').text()).toContain('1')
+    expect(w.get('[data-testid="filter-now"]').text()).toContain('2')
     await w.get('[data-testid="filter-production"]').trigger('click')
     expect(w.findAll('[data-testid^="today-item-"]').map((x) => x.attributes('data-testid'))).toEqual(['today-item-bed:x1', 'today-item-qc:o2'])
     await w.get('[data-testid="filter-sales"]').trigger('click')
     expect(w.get('[data-testid="filter-empty"]').text()).toContain('Nothing in this filter')
     await w.get('[data-testid="kpi-urgent"]').trigger('click')
-    expect(w.findAll('[data-testid^="today-item-"]').map((x) => x.attributes('data-testid'))).toEqual(['today-item-bed:x1'])
+    expect(w.findAll('[data-testid^="today-item-"]').map((x) => x.attributes('data-testid'))).toEqual(['today-item-bed:x1', 'today-item-agents'])
   })
 
   it('shows viewers no money', async () => {
     signedInAs('viewer')
+    useAuth().prefs = { mode: 'expert' }
     serve(on('GET', '/api/v1/today', () => json(200, LIST)),
       on('GET', '/api/v1/today/summary', () => json(200, { ...SUMMARY, money: false, revenue_today_agorot: null, niches: [] })))
     const w = mount(TodayView, { global: { plugins: [anyRoute()] } })

@@ -107,6 +107,8 @@ def test_catalog_commands():
     assert env.data["changed_by"] == "admin" and "upsert_product" in env.type
     env = build_command("catalog.slice", {"sku": "HOOK-A"}, "admin", KEY)
     assert env.data["requested_by"] == "admin"
+    env = build_command("catalog.studio.retry", {"file_name": "cubes.gcode.3mf", "requested_by": "mallory"}, "op", KEY)
+    assert env.data == {"file_name": "cubes.gcode.3mf", "requested_by": "op"} and env.nats_subject().endswith("studio_retry")
 
 
 # ---------------------------------------------------------------- images, switching on and off, deleting

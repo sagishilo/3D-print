@@ -73,7 +73,7 @@ test('live mode without its secret fails and names the missing key', async ({ pa
 
 test('Integrations is for owners: the sidebar and the address both refuse others', async ({ page }) => {
   await signIn(page, '/today')
-  await expect(page.getByRole('navigation', { name: 'Main' }).locator('a[href="/integrations"]')).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Main' }).locator('a[href="/integrations"]')).toHaveCount(1)   // under More
   // the API refuses non-owners (checked with the session cookie gone)
   const anon = await page.request.get('/api/v1/integrations', { headers: { Cookie: '' } })
   expect([401, 403]).toContain(anon.status())

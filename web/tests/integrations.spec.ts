@@ -50,7 +50,7 @@ describe('the i18n foundation', () => {
     const router = anyRoute()
     await router.push('/')
     const w = mount(SideNav, { global: { plugins: [router] } })
-    expect(w.text()).toContain('Integrations')
+    expect(w.text()).toContain('Connections')
     i18n.global.setLocaleMessage('xx' as never, { ...en, nav: { ...en.nav, integrations: 'שילובים' } } as never)
     i18n.global.locale.value = 'xx' as never
     await flushPromises()

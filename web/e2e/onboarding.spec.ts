@@ -25,7 +25,7 @@ test('a Bambu printer (simulated) is connected from Printer Fleet, tested for re
   await page.getByTestId('add-printer').click()
   await expect(page).toHaveURL(/\/fleet\/add$/)
   await expect(page.getByRole('heading', { name: 'Connect a new printer' })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Printer Fleet' }).first()).toHaveClass(/active/)   // sidebar keeps its place
+  await expect(page.getByTestId('nav-fleet')).toHaveClass(/active/)   // sidebar keeps its place
   await shot(page, '1-type')
 
   await page.getByTestId('vendor-bambu').click()

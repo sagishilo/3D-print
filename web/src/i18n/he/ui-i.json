@@ -44,5 +44,10 @@
  "sliced, but the slicer's time and weight were not found": "מוכן להדפסה, אבל זמן ההדפסה והמשקל לא נמצאו בקובץ",
  "sliced, but the plate's size was not found: the farm cannot check that it fits": "מוכן להדפסה, אבל גודל הפלטה לא נמצא בקובץ: החווה לא יכולה לבדוק שהיא נכנסת למדפסת",
  "{0} sliced plates: only one plate per file can be sent to a printer": "{0} פלטות פרוסות: אפשר לשלוח למדפסת רק פלטה אחת בכל קובץ",
- "{0} plates in the project: the size is the largest plate's. Slice one plate per file for the printers": "{0} פלטות בפרויקט: הגודל הוא של הפלטה הגדולה ביותר. בשביל המדפסות פורסים פלטה אחת בכל קובץ"
+ "{0} plates in the project: the size is the largest plate's. Slice one plate per file for the printers": "{0} פלטות בפרויקט: הגודל הוא של הפלטה הגדולה ביותר. בשביל המדפסות פורסים פלטה אחת בכל קובץ",
+ "Give each a name and a price, then switch it on to sell it.": "תנו לכל אחד שם ומחיר, ואז הפעילו אותו כדי למכור.",
+ "The farm cannot reach it on your network.": "החווה לא מצליחה להגיע אליה ברשת.",
+ "What to check": "מה לבדוק",
+ "{0} is not connected": "{0} לא מחוברת",
+ "{0} new product{1} from Bambu Studio": "{0} מוצרים חדשים מ-Bambu Studio"
 }

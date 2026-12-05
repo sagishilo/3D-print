@@ -585,6 +585,15 @@ class DeleteCatalogProduct(Command):
     changed_by: str = ""
 
 
+class RetryStudioImport(Command):
+    """Look at a file of the Bambu Studio folder again (Settings › Bambu Studio folder › Try again): the watcher forgets
+    that it handled this file name, so its next scan reads it again. A file already in the catalog stays as it is."""
+
+    subject: ClassVar[str] = "cmd.personalization.studio_retry"
+    file_name: str = Field(min_length=1, max_length=200)
+    requested_by: str = ""
+
+
 class SliceCatalogProduct(Command):
     """Slice a SKU's unsliced template with the slicer CLI on the personalization agent's host (when installed)."""
 

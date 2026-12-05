@@ -32,7 +32,7 @@ const bg = (page: Page) => page.evaluate(() => getComputedStyle(document.body).b
 async function reset(page: Page) {
   const csrf = (await page.context().cookies()).find((c) => c.name === 'pf_csrf')?.value ?? ''
   await page.request.patch('/api/v1/auth/prefs', { headers: { 'X-CSRF-Token': csrf },
-    data: { theme: 'system', density: 'comfortable', mode: 'expert' } })
+    data: { theme: 'system', density: 'comfortable', mode: 'simple' } })
 }
 
 test.afterAll(async ({ browser }) => {

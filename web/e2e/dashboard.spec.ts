@@ -22,6 +22,19 @@ async function signIn(page: Page, path = '/live') {
   await page.getByRole('button', { name: 'Sign in' }).click()
 }
 
+/** Admin's display mode: this file walks the technical panels (System tabs, dead letters), which are Expert mode's.
+ * Everyone starts in Simple mode, so it switches to Expert first and back to Simple at the end. */
+async function setMode(browser: import('@playwright/test').Browser, mode: 'simple' | 'expert') {
+  const page = await browser.newPage({ ignoreHTTPSErrors: true })
+  await signIn(page)
+  await expect(page.getByTestId('user-menu')).toBeVisible()
+  const csrf = (await page.context().cookies()).find((c) => c.name === 'pf_csrf')?.value ?? ''
+  await page.request.patch('/api/v1/auth/prefs', { headers: { 'X-CSRF-Token': csrf }, data: { mode } })
+  await page.close()
+}
+test.beforeAll(async ({ browser }) => setMode(browser, 'expert'))
+test.afterAll(async ({ browser }) => setMode(browser, 'simple'))
+
 /** One dead letter holding a valid set_config command, as an agent would leave it after its last retry. */
 function injectDeadLetter(changedBy: string): void {
   const script = `
@@ -160,7 +173,8 @@ test.describe('phone', () => {
     await expect(nav).not.toBeInViewport()
     await page.getByRole('button', { name: 'Open navigation' }).click()
     await expect(nav).toBeInViewport()
-    await nav.getByRole('link', { name: /System & Agents/ }).click()
+    if ((await nav.getByTestId('nav-more').getAttribute('aria-expanded')) !== 'true') await nav.getByTestId('nav-more').click()
+    await nav.getByRole('link', { name: 'System health' }).click()
     await expect(page.getByRole('heading', { name: 'System & Agents' })).toBeVisible()
     await expect(nav).not.toBeInViewport() // the drawer closes after navigating
     await expect(page.getByTestId('agent-telemetry')).toBeVisible()

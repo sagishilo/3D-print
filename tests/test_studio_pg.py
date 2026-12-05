@@ -164,3 +164,19 @@ async def test_presets_are_kept_for_the_dashboard_and_reread_only_when_changed(a
     assert rows == {("printer", "Bambu Lab A1 mini 0.4 nozzle"), ("filament", "Bambu PLA Basic @BBL A1M"),
                     ("filament", "My brown PLA @BBL A1M")}
     assert await agent.studio_presets(sig) == sig                  # unchanged: not re-read
+
+
+async def test_try_again_reads_a_handled_file_again_on_the_next_scan(agent):
+    from printfarm.contracts.messages import RetryStudioImport
+
+    last: dict = {}
+    agent._studio_done = done = {}
+    (agent._studio_watch / "studio plain.3mf").write_bytes(UNSLICED)
+    assert await agent.studio_scan(last, done) == []
+    [r] = await agent.studio_scan(last, done)
+    assert r["action"] == "skipped"
+    assert await agent.studio_scan(last, done) == []               # handled: not again by itself
+    await agent.studio_retry(None, RetryStudioImport(file_name="studio plain.3mf", requested_by="admin"), None)
+    [again] = await agent.studio_scan(last, done)                  # Settings › Try again: read once more
+    assert again["action"] == "skipped" and again["file_name"] == "studio plain.3mf"
+    await agent.studio_retry(None, RetryStudioImport(file_name="never seen.3mf"), None)   # unknown: nothing happens

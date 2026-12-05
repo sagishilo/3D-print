@@ -17,7 +17,7 @@ describe('route table', () => {
     const paths = shell.children!.map((c) => c.path)
     expect(paths).toEqual(expect.arrayContaining(['live', 'system', 'social', 'catalog', 'orders', 'fleet', 'filament', 'finance']))
     const social = shell.children!.find((c) => c.path === 'social')!
-    expect(social.meta).toMatchObject({ title: 'Social & Trends' })
+    expect(social.meta).toMatchObject({ title: 'Social & trends' })
     expect(social.meta?.phase).toBeUndefined()                       // a real screen since phase 10
     expect(typeof social.component).toBe('function')
   })
@@ -40,7 +40,7 @@ describe('auth guard', () => {
     const router = createAppRouter(createMemoryHistory())
     await router.push('/login')
     expect(router.currentRoute.value.path).toBe('/today')
-    expect(document.title).toBe('Today · PrintFarm Ops')
+    expect(document.title).toBe('Home · PrintFarm Ops')
     await router.push('/social')
     expect(router.currentRoute.value.name).toBe('social')
     expect(calls.filter((c) => c.url === '/api/v1/auth/me')).toHaveLength(1) // asked once, then trusted

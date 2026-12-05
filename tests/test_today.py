@@ -32,6 +32,26 @@ def test_a_finished_printer_waits_for_its_bed():
                                "label": "Bed cleared", "confirm": "Is the bed of x1 empty and clean?"}
 
 
+def test_a_farm_printer_that_does_not_connect_needs_you_a_bambu_app_one_does_not():
+    items = today.links([
+        {"printer_id": "a1", "online": False, "op_mode": "farm", "link_problem": "no answer on 8883", "link_problem_at": ago(2)},
+        {"printer_id": "a1m", "online": False, "op_mode": "cloud", "link_problem": "no answer on 8883"},
+        {"printer_id": "p1", "online": True, "op_mode": "farm", "link_problem": None},
+        {"printer_id": "x1", "online": False, "op_mode": "farm", "link_problem": None}], NOW)   # no hint (yet): no item
+    assert [(i.id, i.kind, i.priority) for i in items] == [("link:a1", "link", "now")]
+    assert items[0].title == "a1 is not connected" and items[0].why == "no answer on 8883"
+    assert items[0].action == {"type": "link", "to": "/settings?printer=a1", "label": "What to check"}
+    assert items[0].age_s == 7200
+
+
+def test_new_products_from_bambu_studio_wait_for_a_name_and_price():
+    assert today.drafts([], NOW) == []
+    [one] = today.drafts([{"sku": "CUBE", "created_at": ago(1)}], NOW)
+    assert (one.title, one.priority, one.action["to"]) == ("1 new product from Bambu Studio", "today", "/catalog?show=drafts")
+    [two] = today.drafts([{"sku": "CUBE", "created_at": ago(1)}, {"sku": "CUBE-3", "created_at": ago(3)}], NOW)
+    assert (two.title, two.count, two.age_s) == ("2 new products from Bambu Studio", 2, 3 * 3600)
+
+
 def test_orders_to_confirm_check_ship_and_unstick():
     cards = [
         {"order_id": "o1", "state": "LEAD", "customer_name": "Noa", "stage_since": ago(3), "niche": "gifts"},

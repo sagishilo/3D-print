@@ -80,6 +80,28 @@ def beds(printers: list[dict]) -> list[Item]:
             for p in printers if p.get("online") and not p.get("busy") and not p.get("bed_clear")]
 
 
+def links(printers: list[dict], now: datetime) -> list[Item]:
+    """A printer in Farm mode that does not connect: nothing can print on it. Its hint (telemetry/link.py) says why.
+    A printer in Bambu App (Cloud) mode is left alone on purpose: no item."""
+    return [Item(id=f"link:{p['printer_id']}", kind="link", priority="now", age_s=_age(p.get("link_problem_at"), now),
+                 title=f"{p['printer_id']} is not connected",
+                 why=p.get("link_problem") or "The farm cannot reach it on your network.",
+                 action=link(f"/settings?printer={p['printer_id']}", "What to check"))
+            for p in printers
+            if (p.get("op_mode") or "farm") == "farm" and not p.get("online") and p.get("link_problem")]
+
+
+def drafts(rows: list[dict], now: datetime) -> list[Item]:
+    """New products from Bambu Studio wait, switched off, for a name and a price before they can be sold."""
+    if not rows:
+        return []
+    n = len(rows)
+    return [Item(id="drafts", kind="drafts", priority="today", count=n, age_s=max(_age(r.get("created_at"), now) for r in rows),
+                 title=f"{n} new product{'s' if n != 1 else ''} from Bambu Studio",
+                 why="Give each a name and a price, then switch it on to sell it.",
+                 action=link("/catalog?show=drafts", "Finish"))]
+
+
 def orders(cards: list[dict], now: datetime) -> list[Item]:
     out: list[Item] = []
     for o in cards:
@@ -333,8 +355,13 @@ async def today(request: Request, niche: str | None = None, claims: dict = Depen
     items: list[Item] = []
 
     printers = await _safe(lambda: db.fetchall(
-        "SELECT printer_id, online, busy, bed_clear, auto_eject, plate_stack, plates_left FROM fleet.printers"), [])
+        "SELECT printer_id, online, busy, bed_clear, auto_eject, plate_stack, plates_left, op_mode, link_problem, "
+        "link_problem_at FROM fleet.printers"), [])
     items += beds(printers)
+    items += links(printers, now)
+    items += drafts(await _safe(lambda: db.fetchall(
+        "SELECT sku, created_at FROM catalog.products WHERE NOT active AND updated_by = 'bambu-studio' "
+        "AND price_agorot = 0 ORDER BY created_at"), []), now)
     items += plate_stacks(printers)
     items += suspicions(await _safe(lambda: db.fetchall(
         "SELECT id, printer_id, message, action_taken, score, detected_at FROM telemetry.failures "

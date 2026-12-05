@@ -12,13 +12,13 @@ const SHOTS = process.env.PW_SCREENSHOTS ?? ''
 
 test.skip(!PASSWORD, 'set PRINTFARM_PASSWORD to the admin password of the running stack')
 
-/** The steps admin sees: an owner is in Expert mode, so Simple-only steps are left out (as the tour does). */
-const stepsOf = (id: TourId) => TOURS[id].steps.filter((s) => !s.mode || s.mode === 'expert')
+/** The steps admin sees: everyone starts in Simple mode, so Expert-only steps are left out (as the tour does). */
+const stepsOf = (id: TourId) => TOURS[id].steps.filter((s) => !s.mode || s.mode === 'simple')
 
 const ROUTE = Object.fromEntries(PAGE_TOURS.map((id) => [id, TOURS[id].steps[0].route])) as Record<TourId, string>
 
 /** Steps whose element depends on what the farm is doing right now (no printer waiting for clearing, no AMS, …). */
-const MAY_BE_MISSING = new Set(['live-bed-cleared', 'orders-failed', 'fleet-ams', 'social-card', 'catalog-card', 'catalog-batch', 'finance-vat', 'onboarding-test',
+const MAY_BE_MISSING = new Set(['home-start', 'live-bed-cleared', 'orders-failed', 'fleet-ams', 'social-card', 'catalog-card', 'catalog-batch', 'finance-vat', 'onboarding-test',
   'schedule-spool'])   // shown only while queued jobs wait for a filament no printer has loaded
 
 async function signIn(page: Page, path: string) {

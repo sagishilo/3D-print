@@ -36,8 +36,8 @@ describe('applying preferences to the page', () => {
 })
 
 describe('the prefs store', () => {
-  it('starts owners in Expert and everyone else in Simple', () => {
-    expect(defaultMode('owner')).toBe('expert')
+  it('starts everyone in Simple, the owner too (Expert is one click away)', () => {
+    expect(defaultMode('owner')).toBe('simple')
     expect(defaultMode('operator')).toBe('simple')
     signedInAs('viewer')
     const p = usePrefs()

@@ -95,5 +95,6 @@ def test_the_dashboard_offers_every_colour_a_printer_can_report():
     from printfarm.filament import NAMES
 
     ts = (Path(__file__).resolve().parents[1] / "web/src/lib/colors.ts").read_text(encoding="utf-8")
-    listed = re.findall(r"'([a-z]+)'", ts[ts.index("FILAMENT_COLORS"):])
+    start = ts.index("FILAMENT_COLORS")
+    listed = re.findall(r"'([a-z]+)'", ts[start:ts.index("] as const", start)])
     assert tuple(listed) == NAMES

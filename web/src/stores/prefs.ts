@@ -19,8 +19,9 @@ export interface Prefs {
   niche?: string // a niche slug, or 'all' (stores/niche.ts)
 }
 
-/** Owners start in Expert mode (they run the system); everyone else in Simple. */
-export const defaultMode = (role: string | null): Mode => (role === 'owner' ? 'expert' : 'simple')
+/** Everyone starts in Simple mode, the owner too: plain words and one obvious action. Expert is one click away
+ * (Settings, or the account menu) and shows every technical panel. The role no longer decides. */
+export const defaultMode = (_role?: string | null): Mode => 'simple'
 
 /** Put the theme and density on <html> (tokens.css reads them). "system" leaves the OS preference in charge. */
 export function applyToDocument(p: Prefs, root: HTMLElement = document.documentElement): void {

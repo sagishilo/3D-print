@@ -60,7 +60,9 @@ const temps: Record<string, string> = {}
 
 test('the owner adds an operator and a viewer, each with a one-time password', async ({ page }) => {
   await signIn(page, USER, PASSWORD)
-  await page.getByRole('link', { name: 'Users' }).click()
+  const more = page.getByTestId('nav-more')                       // Users is under More (open already on /live)
+  if ((await more.getAttribute('aria-expanded')) !== 'true') await more.click()
+  await page.getByTestId('nav-users').click()
   await expect(page).toHaveURL(/\/users$/)
   await expect(page.getByTestId(`user-${USER}`)).toContainText('you')
   temps[OPERATOR] = await addUser(page, OPERATOR, 'operator')
@@ -71,8 +73,8 @@ test('the owner adds an operator and a viewer, each with a one-time password', a
 test('an operator works the floor but cannot manage users or settings', async ({ browser }) => {
   const page = await firstSignIn(browser, OPERATOR, temps[OPERATOR])
   const nav = page.getByRole('navigation', { name: 'Main' })
-  await expect(nav.getByRole('link', { name: 'Finance', exact: true })).toBeVisible()
-  await expect(nav.getByRole('link', { name: 'Users', exact: true })).toHaveCount(0)
+  await expect(nav.getByTestId('nav-finance')).toHaveCount(1)                                  // Money, under More
+  await expect(nav.getByTestId('nav-users')).toHaveCount(0)
   await expect(page.getByTestId('new-order-button')).toBeEnabled()
   await expect(page.getByTestId('pause-all')).toBeEnabled()
   // owner-only: system toggles are disabled, there is no Audit tab, and /users sends you back. An operator starts in
@@ -102,7 +104,7 @@ test('a viewer reads, changes nothing, and is signed out when disabled', async (
   await expect(viewer.getByTestId('pause-all')).toBeDisabled()
   await expect(viewer.getByTestId('pause-all')).toHaveAttribute('title', 'Needs the operator role')
   const nav = viewer.getByRole('navigation', { name: 'Main' })
-  for (const hidden of ['Finance', 'System & Agents', 'Users']) await expect(nav.getByRole('link', { name: hidden, exact: true })).toHaveCount(0)
+  for (const hidden of ['finance', 'system', 'users']) await expect(nav.getByTestId(`nav-${hidden}`)).toHaveCount(0)
   await viewer.goto('/finance')
   await expect(viewer).toHaveURL(/\/today$/)
   const csrf = (await viewer.context().cookies()).find((c) => c.name === 'pf_csrf')!.value

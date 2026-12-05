@@ -45,7 +45,7 @@ export const KIND_ICON: Record<string, string> = {
   bed: 'check', attention: 'alert', confirm: 'inbox', qc: 'check', ship: 'external', stuck: 'history', leads: 'activity',
   approval: 'inbox', po: 'disc', receive: 'download', spool_short: 'alert', spool_empty: 'disc', low_stock: 'disc',
   low_item: 'grid', restock: 'grid', dry: 'disc', receivable: 'bars', margin: 'bars', backup: 'lock', dlq: 'alert',
-  agents: 'gear', suspect: 'eye', maintenance: 'wrench', stack: 'grid', spool: 'disc',
+  agents: 'gear', suspect: 'eye', maintenance: 'wrench', stack: 'grid', spool: 'disc', link: 'alert', drafts: 'grid',
 }
 
 /** What a person in this mode sees: technical items only in Expert mode. */
@@ -79,6 +79,8 @@ export type TaskFilter = 'all' | 'now' | 'production' | 'sales' | 'inventory'
 
 export const CATEGORY: Record<string, { label: string; filter: Exclude<TaskFilter, 'all' | 'now'> | 'system' }> = {
   bed: { label: 'Bed clear', filter: 'production' },
+  link: { label: 'Printer', filter: 'production' },
+  drafts: { label: 'Products', filter: 'sales' },
   attention: { label: 'Order', filter: 'production' },
   stuck: { label: 'Order', filter: 'production' },
   qc: { label: 'QC', filter: 'production' },

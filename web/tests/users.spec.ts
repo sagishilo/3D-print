@@ -78,11 +78,11 @@ describe('sidebar', () => {
   it('shows each role only its screens', async () => {
     expect(await nav('owner')).toContain('Users')
     const op = await nav('operator')
-    expect(op).toContain('Finance')
+    expect(op).toContain('Money')
     expect(op).not.toContain('Users')
     const viewer = await nav('viewer')
-    for (const hidden of ['Finance', 'System & Agents', 'Users']) expect(viewer).not.toContain(hidden)
-    expect(viewer).toContain('Order Pipeline')
+    for (const hidden of ['Money', 'System health', 'Users']) expect(viewer).not.toContain(hidden)
+    expect(viewer).toContain('Orders')
   })
 })
 

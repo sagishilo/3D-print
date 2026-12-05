@@ -14,7 +14,7 @@ const PATHS = ['/today', '/social', '/catalog', '/niches', '/pricing', '/store',
   '/filament', '/filament?tab=shelf', '/filament?tab=items', '/finance', '/finance?tab=income', '/finance?tab=expenses',
   '/finance?tab=products', '/finance?tab=receivables', '/finance?tab=documents', '/finance?tab=vat', '/finance?tab=settings',
   '/scorecard', '/system', '/system?tab=agents', '/system?tab=nats', '/system?tab=dlq', '/system?tab=audit',
-  '/integrations', '/users', '/help']
+  '/integrations', '/users', '/help', '/settings']
 
 test('list the English left on every screen in Hebrew', async ({ page }) => {
   test.setTimeout(300_000)

@@ -51,6 +51,9 @@ export interface PrintReadiness {
   printers: { printer_id: string; ok: boolean; reason: string }[]
 }
 
+/** The folder on this PC that docker-compose.yml mounts as the watched Bambu Studio folder (imports/sliced). */
+export const STUDIO_FOLDER = ['C:', 'dev', '3D_Printer', 'imports', 'sliced'].join('\\')
+
 /** GET /catalog/studio: Bambu Studio on this PC (printfarm/studio.py). */
 export interface StudioState {
   watch_folder: string
