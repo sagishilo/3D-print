@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Settings › Filament on each printer: what the printer itself reports in each slot (or its one spool), which spool
-// from your stock is marked as on it, and "Put a spool on this printer" (the inventory's spools.load command).
+// from your stock is marked as on it, and "Put a spool on this printer" (the inventory's spools.load command). On the
+// Filament page (usedUp) each spool on the printer also has "Used up" (the spool is weighed at 0 and marked empty).
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -8,10 +9,11 @@ import { vCan } from '@/directives/can'
 import { errorText } from '@/lib/api'
 import { SWATCH, splitFilament } from '@/lib/colors'
 import type { Printer } from '@/lib/types'
+import { useConfirm } from '@/stores/confirm'
 import { useInventory } from '@/stores/inventory'
 import { useToasts } from '@/stores/toasts'
 
-const props = defineProps<{ printer: Printer }>()
+const props = defineProps<{ printer: Printer; usedUp?: boolean }>()
 const { t, te } = useI18n()
 const inventory = useInventory()
 const toasts = useToasts()
@@ -29,6 +31,19 @@ const slots = computed(() => {
 const onIt = computed(() => inventory.spools.filter((s) => s.status === 'loaded' && s.printer_id === props.printer.id))
 const stock = computed(() => inventory.spools.filter((s) => s.status === 'stock'))
 const colourName = (c: string) => (te(`colors.${c}`) ? t(`colors.${c}`) : c)
+
+const confirm = useConfirm()
+async function finished(sp: { spool_id: string; material: string; color: string }) {
+  const name = `${sp.material} ${colourName(sp.color)}`
+  if (!(await confirm.ask({ title: t('filament.usedUpTitle', { spool: name }), text: t('filament.usedUpText'), confirmLabel: t('filament.usedUp') }))) return
+  try {
+    await inventory.adjust(sp.spool_id, 0, 'empty')
+    toasts.ok(t('filament.usedUpDone', { spool: name }))
+    inventory.reloadSoon()
+  } catch (err) {
+    toasts.error(t('filament.usedUpFailed'), errorText(err))
+  }
+}
 
 const putting = ref(false)
 const spoolId = ref('')
@@ -72,7 +87,10 @@ async function put() {
     <p class="small">
       <span class="muted">{{ t('settings.spoolOn') }}: </span>
       <template v-if="onIt.length">
-        <span v-for="sp in onIt" :key="sp.spool_id" class="chip" translate="no">{{ sp.material }} {{ colourName(sp.color) }} · {{ Math.round(sp.remaining_grams) }} g</span>
+        <span v-for="sp in onIt" :key="sp.spool_id" class="on">
+          <span class="chip" translate="no">{{ sp.material }} {{ colourName(sp.color) }} · {{ Math.round(sp.remaining_grams) }} g</span>
+          <button v-if="usedUp" v-can="'operator'" type="button" class="btn btn-sm" :data-testid="`used-up-${sp.spool_id}`" @click="finished(sp)">{{ t('filament.usedUp') }}</button>
+        </span>
       </template>
       <span v-else class="muted">{{ t('settings.noSpool') }}</span>
     </p>
@@ -139,6 +157,12 @@ header {
 }
 .chip {
   margin-inline-end: 6px;
+}
+.on {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-inline-end: 10px;
 }
 .put {
   display: flex;

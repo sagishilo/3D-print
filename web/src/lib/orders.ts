@@ -20,6 +20,42 @@ export const COLUMNS: Column[] = [
   { stage: 'SHIPPED', label: 'Shipped', hint: 'Drop: ship a passed order' },
 ]
 
+// ---------------------------------------------------------------- Simple mode (M6): five plain stages, one button
+export type SimpleStage = 'new' | 'making' | 'check' | 'ready' | 'shipped'
+export const SIMPLE_STAGES: SimpleStage[] = ['new', 'making', 'check', 'ready', 'shipped']
+
+/** Which plain stage a card is in: New (lead, received) → Being made (models, scheduling, printing) → Quality check →
+ *  Ready to ship (its check passed) → Shipped. A card that needs attention stays in the stage it came from. */
+export function simpleStage(card: Pick<OrderCard, 'stage' | 'qc'>): SimpleStage {
+  switch (card.stage) {
+    case 'LEAD':
+    case 'RECEIVED':
+      return 'new'
+    case 'QC':
+      return card.qc === 'passed' ? 'ready' : 'check'
+    case 'SHIPPED':
+      return 'shipped'
+    default:
+      return 'making'
+  }
+}
+
+export type NextStep =
+  | { kind: 'advance'; to: Stage; key: 'confirm' | 'start' | 'print' }
+  | { kind: 'open'; key: 'attention' | 'check' | 'ship' }
+  | null
+
+/** The one button a card shows: the next thing a person does for it, or none while the farm works on it. */
+export function nextStep(card: OrderCard): NextStep {
+  if (card.state === 'NEEDS_ATTENTION') return { kind: 'open', key: 'attention' }
+  if (card.state === 'LEAD') return { kind: 'advance', to: 'RECEIVED', key: 'confirm' }
+  if (card.state === 'RECEIVED') return { kind: 'advance', to: 'PERSONALIZING', key: 'start' }
+  if (card.state === 'PERSONALIZING')
+    return card.items.length && card.items.every((i) => i.model.status === 'ready') ? { kind: 'advance', to: 'SCHEDULING', key: 'print' } : null
+  if (card.state === 'QC') return { kind: 'open', key: card.qc === 'passed' ? 'ship' : 'check' }
+  return null
+}
+
 export const CHANNELS = ['manual', 'whatsapp', 'facebook', 'instagram', 'etsy', 'shopify', 'market', 'website', 'api', 'stock'] as const
 export const PAYMENT_METHODS = ['bit', 'paybox', 'bank_transfer', 'cash', 'card'] as const
 

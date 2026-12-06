@@ -52,7 +52,7 @@ async function firstSignIn(browser: Browser, username: string, temp: string): Pr
   await page.getByTestId('pw-again').fill(OWN_PASSWORD)
   await page.getByTestId('pw-save').click()
   await expect(page).toHaveURL((url) => url.pathname === '/orders')   // not /login?next=/orders
-  await expect(page.getByRole('heading', { name: 'Order Pipeline' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Orders', exact: true })).toBeVisible()
   return page
 }
 

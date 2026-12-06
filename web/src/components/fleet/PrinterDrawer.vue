@@ -11,10 +11,10 @@ import StatusPill from '@/components/ui/StatusPill.vue'
 import TabBar from '@/components/ui/TabBar.vue'
 import { errorText } from '@/lib/api'
 import { dateTime, duration, title } from '@/lib/format'
-import { en } from '@/i18n/en'
 import type { PrinterDetail } from '@/lib/types'
 import { useLive } from '@/stores/live'
 import { displayStatus, STATUS_TONE, statusLabel, usePrinters } from '@/stores/printers'
+import { usePrefs } from '@/stores/prefs'
 
 import CalibrationPanel from './CalibrationPanel.vue'
 import HardwarePanel from './HardwarePanel.vue'
@@ -31,13 +31,16 @@ const live = useLive()
 const detail = ref<PrinterDetail | null>(null)
 const error = ref('')
 const tab = ref('overview')
-const TABS = [
-  { id: 'overview', label: 'Overview' },
-  { id: 'hardware', label: 'Hardware' },
-  { id: 'calibration', label: 'Calibration' },
-  { id: 'maintenance', label: en.maintenance.tab },
-  { id: 'history', label: 'History' },
-]
+const prefs = usePrefs()
+// M6: plain names; the technical readings (temperatures, fans, firmware) are for Expert mode only.
+const TABS = computed(() => [
+  { id: 'overview', label: t('fleet.tab.overview') },
+  ...(prefs.expert ? [{ id: 'hardware', label: t('fleet.tab.technical') }] : []),
+  { id: 'calibration', label: t('fleet.tab.checks') },
+  { id: 'maintenance', label: t('maintenance.tab') },
+  { id: 'history', label: t('fleet.tab.history') },
+])
+watch(() => prefs.expert, (expert) => { if (!expert && tab.value === 'hardware') tab.value = 'overview' })
 
 const printer = computed(() => printers.get(props.printerId) ?? detail.value?.printer ?? null)
 const status = computed(() => (printer.value ? displayStatus(printer.value) : 'offline'))

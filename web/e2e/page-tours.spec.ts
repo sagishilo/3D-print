@@ -18,7 +18,7 @@ const stepsOf = (id: TourId) => TOURS[id].steps.filter((s) => !s.mode || s.mode 
 const ROUTE = Object.fromEntries(PAGE_TOURS.map((id) => [id, TOURS[id].steps[0].route])) as Record<TourId, string>
 
 /** Steps whose element depends on what the farm is doing right now (no printer waiting for clearing, no AMS, …). */
-const MAY_BE_MISSING = new Set(['home-start', 'live-bed-cleared', 'orders-failed', 'fleet-ams', 'social-card', 'catalog-card', 'catalog-batch', 'finance-vat', 'onboarding-test',
+const MAY_BE_MISSING = new Set(['home-start', 'live-bed-cleared', 'orders-failed', 'orders-next', 'fleet-ams', 'social-card', 'catalog-card', 'catalog-batch', 'finance-vat', 'onboarding-test',
   'schedule-spool'])   // shown only while queued jobs wait for a filament no printer has loaded
 
 async function signIn(page: Page, path: string) {
@@ -97,14 +97,13 @@ for (const id of PAGE_TOURS) {
         await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
         await expect(page.getByText('Pause all printers?')).toHaveCount(0)
       }
-      if (step.id === 'orders-board')
-        for (const col of ['LEAD', 'RECEIVED', 'PERSONALIZING', 'SCHEDULING', 'PRINTING', 'QC', 'SHIPPED'])
-          await expect(page.getByTestId(`column-${col}`)).toBeVisible()
+      if (step.id === 'orders-board-simple')
+        for (const col of ['new', 'making', 'check', 'ready', 'shipped']) await expect(page.getByTestId(`column-${col}`)).toBeVisible()
       if (step.id === 'fleet-drawer') await expect(page.getByTestId('printer-drawer').getByRole('tab', { name: 'Overview', selected: true })).toBeVisible()
-      if (step.id === 'fleet-temps') await expect(page.getByTestId('printer-drawer').getByRole('tab', { name: 'Hardware', selected: true })).toBeVisible()
+      if (step.id === 'fleet-temps') await expect(page.getByTestId('printer-drawer').getByRole('tab', { name: 'Technical', selected: true })).toBeVisible()
       if (step.id === 'fleet-calibration') {
         const drawer = page.getByTestId('printer-drawer')
-        await expect(drawer.getByRole('tab', { name: 'Calibration', selected: true })).toBeVisible()
+        await expect(drawer.getByRole('tab', { name: 'Printer checks', selected: true })).toBeVisible()
         await expect(drawer.getByTestId('routine-bed_level')).toBeVisible()
       }
       if (step.id === 'fleet-select') await expect(page.getByTestId('printer-drawer')).toHaveCount(0) // closed again
@@ -158,7 +157,7 @@ test('leaving the fleet tour in the middle closes the panel it opened and untick
   await signIn(page, '/fleet')
   await page.getByTestId('page-tour-fleet').click()
   const bubble = page.getByTestId('tour-bubble')
-  while ((await bubble.getAttribute('data-step')) !== 'fleet-hardware' && (await bubble.getAttribute('data-step')) !== 'fleet-temps')
+  while ((await bubble.getAttribute('data-step')) !== 'fleet-calibration')
     await page.getByTestId('tour-next').click()
   await expect(page.getByTestId('printer-drawer')).toBeVisible()
   await page.keyboard.press('Escape')

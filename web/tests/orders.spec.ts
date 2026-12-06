@@ -6,7 +6,8 @@ import NewOrderDialog from '@/components/orders/NewOrderDialog.vue'
 import OrderBoard from '@/components/orders/OrderBoard.vue'
 import { describe as describeEvent } from '@/lib/events'
 import type { OrderCard, OrderState } from '@/lib/order-types'
-import { dropAction, dueMatches, itemsSummary, type Line, priceOrder } from '@/lib/orders'
+import { dropAction, dueMatches, itemsSummary, type Line, nextStep, priceOrder, simpleStage } from '@/lib/orders'
+import { useAuth } from '@/stores/auth'
 
 import { json, on, serve } from './helpers'
 
@@ -89,6 +90,44 @@ describe('OrderBoard', () => {
     expect(w.get('[data-testid=column-PRINTING]').text()).toContain('printing starts when a printer takes the plate')
     await w.get('[data-testid=column-PERSONALIZING]').trigger('drop')
     expect(w.emitted('drop')![0][1]).toEqual({ ok: true, kind: 'advance', to: 'PERSONALIZING' })
+  })
+})
+
+describe('Simple mode: five plain stages and one button per card (M6)', () => {
+  const ready = { model: { status: 'ready' as const } }
+
+  it('groups the stages: New, Being made, Quality check, Ready to ship, Shipped', () => {
+    expect(['LEAD', 'RECEIVED', 'PERSONALIZING', 'SCHEDULING', 'PRINTING', 'SHIPPED'].map((s) => simpleStage(card(s as OrderState))))
+      .toEqual(['new', 'new', 'making', 'making', 'making', 'shipped'])
+    expect(simpleStage(card('QC', { qc: 'pending' }))).toBe('check')
+    expect(simpleStage(card('QC', { qc: 'passed' }))).toBe('ready')
+    expect(simpleStage(card('NEEDS_ATTENTION'))).toBe('making')                 // stays where it failed
+  })
+
+  it('offers the next step, or nothing while the farm works on it', () => {
+    expect(nextStep(card('LEAD'))).toEqual({ kind: 'advance', to: 'RECEIVED', key: 'confirm' })
+    expect(nextStep(card('RECEIVED'))).toEqual({ kind: 'advance', to: 'PERSONALIZING', key: 'start' })
+    expect(nextStep(card('PERSONALIZING'))).toBeNull()                         // a model is still being made
+    const allReady = card('PERSONALIZING', { items: card('LEAD').items.map((i) => ({ ...i, ...ready })) })
+    expect(nextStep(allReady)).toEqual({ kind: 'advance', to: 'SCHEDULING', key: 'print' })
+    expect(nextStep(card('PRINTING'))).toBeNull()
+    expect(nextStep(card('QC', { qc: 'pending' }))).toEqual({ kind: 'open', key: 'check' })
+    expect(nextStep(card('QC', { qc: 'passed' }))).toEqual({ kind: 'open', key: 'ship' })
+    expect(nextStep(card('NEEDS_ATTENTION'))).toEqual({ kind: 'open', key: 'attention' })
+    expect(nextStep(card('SHIPPED'))).toBeNull()
+  })
+
+  it('shows the plain board with the button, and no dragging', async () => {
+    useAuth().role = 'owner' as never
+    const w = mount(OrderBoard, { props: { cards: [card('LEAD', { order_id: 'ord-a' }), card('QC', { order_id: 'ord-b', qc: 'passed' })], simple: true } })
+    expect(w.findAll('[data-testid^=column-]').map((c) => c.attributes('data-testid')))
+      .toEqual(['column-new', 'column-making', 'column-check', 'column-ready', 'column-shipped'])
+    expect(w.get('[data-testid=column-new]').text()).toContain('Confirm the order')
+    expect(w.get('[data-testid=column-ready]').text()).toContain('Ship it')
+    expect(w.get('[data-testid=order-ord-a]').attributes('draggable')).toBe('false')
+    await w.get('[data-testid=card-next-ord-a]').trigger('click')
+    expect((w.emitted('next')![0][0] as OrderCard).order_id).toBe('ord-a')
+    expect(w.emitted('open')).toBeUndefined()                                   // the button is not a click on the card
   })
 })
 

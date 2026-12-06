@@ -5,13 +5,14 @@ import { useI18n } from 'vue-i18n'
 
 import { ago, dateTime } from '@/lib/format'
 import type { OrderCard } from '@/lib/order-types'
-import { itemsSummary } from '@/lib/orders'
+import { itemsSummary, nextStep } from '@/lib/orders'
 import { nicheColor } from '@/lib/niches'
 import { useLive } from '@/stores/live'
 import { useNiche } from '@/stores/niche'
+import { vCan } from '@/directives/can'
 
-const props = defineProps<{ card: OrderCard }>()
-defineEmits<{ open: [id: string] }>()
+const props = withDefaults(defineProps<{ card: OrderCard; simple?: boolean }>(), { simple: false })
+defineEmits<{ open: [id: string]; next: [] }>()
 
 const { t } = useI18n()
 const live = useLive()
@@ -20,13 +21,15 @@ const niche = useNiche()
 const niches = computed(() => [...new Set(props.card.items.map((i) => i.niche).filter((n): n is string => !!n))])
 const overdue = computed(() => !!props.card.due_by && new Date(props.card.due_by).getTime() < live.now && !['SHIPPED', 'CANCELLED'].includes(props.card.state))
 const attention = computed(() => props.card.state === 'NEEDS_ATTENTION')
+/** Simple mode: the one button for the card's next step (none while the farm works on it). */
+const next = computed(() => (props.simple ? nextStep(props.card) : null))
 </script>
 
 <template>
   <article
     class="card"
     :class="{ attention, stuck: card.stuck }"
-    draggable="true"
+    :draggable="!simple"
     tabindex="0"
     :data-testid="`order-${card.order_id}`"
     data-tour="order-card"
@@ -45,7 +48,13 @@ const attention = computed(() => props.card.state === 'NEEDS_ATTENTION')
     </span>
     <span class="status" :class="{ danger: attention }">{{ card.status }}</span>
     <span v-if="card.shipment" class="chip parcel" :class="card.shipment.status" :data-testid="`card-parcel-${card.order_id}`">{{ t(`shipping.status.${card.shipment.status}`) }}</span>
-    <span v-for="p in card.plates" :key="p.plate_id" class="chip plate">{{ p.plate_id.replace(/^plate-/, 'P-').slice(0, 10) }} · {{ p.printer_id }}</span>
+    <template v-if="!simple">
+      <span v-for="p in card.plates" :key="p.plate_id" class="chip plate">{{ p.plate_id.replace(/^plate-/, 'P-').slice(0, 10) }} · {{ p.printer_id }}</span>
+    </template>
+    <button v-if="next" v-can="'operator'" type="button" class="btn btn-sm next" :class="next.key === 'attention' ? 'btn-danger' : 'btn-primary'"
+      :data-testid="`card-next-${card.order_id}`" data-tour="order-next" @click.stop="$emit('next')" @keydown.enter.stop>
+      {{ t(`orders.next.${next.key}`) }}
+    </button>
   </article>
 </template>
 
@@ -71,6 +80,9 @@ const attention = computed(() => props.card.state === 'NEEDS_ATTENTION')
   background: var(--surface-2);
   cursor: grab;
   font-size: 12px;
+}
+.card[draggable='false'] {
+  cursor: pointer;
 }
 .card:hover {
   border-color: var(--border-strong);
@@ -120,5 +132,10 @@ const attention = computed(() => props.card.state === 'NEEDS_ATTENTION')
 }
 .plate {
   align-self: flex-start;
+}
+.next {
+  margin-top: 4px;
+  align-self: stretch;
+  justify-content: center;
 }
 </style>

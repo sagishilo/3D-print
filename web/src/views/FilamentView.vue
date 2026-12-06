@@ -9,6 +9,7 @@ import SpoolDialog from '@/components/filament/SpoolDialog.vue'
 import ConditionPanel from '@/components/inventory/ConditionPanel.vue'
 import ItemsPanel from '@/components/inventory/ItemsPanel.vue'
 import ShelfPanel from '@/components/inventory/ShelfPanel.vue'
+import PrinterFilament from '@/components/settings/PrinterFilament.vue'
 import TabBar from '@/components/ui/TabBar.vue'
 import Icon from '@/components/ui/Icon.vue'
 import KpiCard from '@/components/ui/KpiCard.vue'
@@ -27,6 +28,8 @@ import { usePrinters } from '@/stores/printers'
 import { useToasts } from '@/stores/toasts'
 import { vCan } from '@/directives/can'
 import { useAuth } from '@/stores/auth'
+import { usePrefs } from '@/stores/prefs'
+import { useI18n } from 'vue-i18n'
 
 const auth = useAuth()
 const inventory = useInventory()
@@ -34,6 +37,8 @@ const printers = usePrinters()
 const approvals = useApprovals()
 const confirm = useConfirm()
 const toasts = useToasts()
+const prefs = usePrefs()
+const { t } = useI18n()
 
 const stock = useStock()
 onMounted(() => {
@@ -146,8 +151,9 @@ const avg = computed(() => Math.round(totals.value.reduce((a, d) => a + d.grams,
 <template>
   <div class="page-head">
     <div>
-      <h1>Inventory</h1>
-      <p v-if="tab === 'filament'">Filament: grams booked per finished plate · active spools count down live while they print · reorder when grams − rate × (lead + buffer) ≤ min</p>
+      <h1>{{ t('filament.title') }}</h1>
+      <p v-if="tab === 'filament' && !prefs.expert">{{ t('filament.subtitle') }}</p>
+      <p v-else-if="tab === 'filament'">Filament: grams booked per finished plate · active spools count down live while they print · reorder when grams − rate × (lead + buffer) ≤ min</p>
       <p v-else-if="tab === 'shelf'">Finished pieces on the shelf · new orders take from here first, so those pieces are not printed</p>
       <p v-else>Parts, packaging and consumables · counted down from each product's bill of materials as orders ship</p>
     </div>
@@ -155,7 +161,7 @@ const avg = computed(() => Math.round(totals.value.reduce((a, d) => a + d.grams,
       <label class="sr-only" for="scan">Scan a spool label</label>
       <input id="scan" v-model="scan" class="input" placeholder="Scan or type a spool label" autocomplete="off" data-testid="scan" />
       <button type="submit" class="btn"><Icon name="search" :size="14" />Find</button>
-      <button v-can="'operator'" type="button" class="btn btn-primary" data-testid="register-spool" @click="dialog = { spoolId: null }"><Icon name="plus" :size="14" />Register spool</button>
+      <button v-can="'operator'" type="button" class="btn btn-primary" data-testid="register-spool" @click="dialog = { spoolId: null }"><Icon name="plus" :size="14" />{{ t('filament.addSpool') }}</button>
     </form>
   </div>
 
@@ -163,12 +169,19 @@ const avg = computed(() => Math.round(totals.value.reduce((a, d) => a + d.grams,
   <ShelfPanel v-if="tab === 'shelf'" />
   <ItemsPanel v-else-if="tab === 'items'" />
   <template v-else>
-  <ConditionPanel />
-  <div class="kpis" data-tour="filament-kpis">
-    <KpiCard v-for="k in kpis" :key="k.label" :label="k.label" :value="k.value" :sub="k.sub" :sub-tone="k.tone" />
-  </div>
-
   <p v-if="inventory.error" class="err" role="alert">{{ inventory.error }}</p>
+
+  <!-- M6: what is on each printer comes first, live from the printers, with "Put a spool on this printer". -->
+  <section class="panel" data-testid="on-printers" data-tour="filament-printers">
+    <div class="panel-head">
+      <h2>{{ t('filament.onPrinters') }}</h2>
+      <span class="panel-note">{{ t('filament.onPrintersHelp') }}</span>
+    </div>
+    <div class="on-printers">
+      <PrinterFilament v-for="p in printers.list" :key="p.id" :printer="p" used-up />
+    </div>
+    <p v-if="!printers.list.length" class="muted">{{ t('filament.noPrinters') }}</p>
+  </section>
 
   <section v-if="inventory.openAlerts.length" class="alerts" data-testid="inventory-alerts">
     <div v-for="a in inventory.openAlerts" :key="a.alert_id" class="alert" :class="a.severity">
@@ -184,8 +197,8 @@ const avg = computed(() => Math.round(totals.value.reduce((a, d) => a + d.grams,
 
   <section class="panel" data-tour="spools">
     <div class="panel-head">
-      <h2>Spools</h2>
-      <label class="small muted"><input v-model="showEmpty" type="checkbox" /> show empty spools</label>
+      <h2>{{ t('filament.yourSpools') }}</h2>
+      <label class="small muted"><input v-model="showEmpty" type="checkbox" /> {{ t('filament.showEmpty') }}</label>
     </div>
     <div class="spools">
       <SpoolCard
@@ -199,8 +212,13 @@ const avg = computed(() => Math.round(totals.value.reduce((a, d) => a + d.grams,
     </div>
     <EmptyState v-if="!shownSpools.length" icon="disc" title="No spools yet"
       text="Register each spool when it arrives (scan its label or type one), so the farm knows what it can print."
-      :action-label="auth.can('operator') ? 'Register spool' : undefined" @action="dialog = { spoolId: null }" />
+      :action-label="auth.can('operator') ? t('filament.addSpool') : undefined" @action="dialog = { spoolId: null }" />
   </section>
+
+  <ConditionPanel />
+  <div class="kpis" data-tour="filament-kpis">
+    <KpiCard v-for="k in kpis" :key="k.label" :label="k.label" :value="k.value" :sub="k.sub" :sub-tone="k.tone" />
+  </div>
 
   <section class="panel" data-testid="reorder-rules">
     <div class="panel-head">
@@ -338,6 +356,11 @@ const avg = computed(() => Math.round(totals.value.reduce((a, d) => a + d.grams,
   gap: 2px;
   color: var(--text);
   font-size: 13px;
+}
+.on-printers {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+  gap: 12px;
 }
 .spools {
   display: grid;

@@ -104,7 +104,7 @@ test('the phone layout stacks the lanes', async ({ page }) => {
 test('a printer’s maintenance: counters, plate swap, a task added, done and removed', async ({ page }) => {
   test.setTimeout(90_000)
   await signIn(page, '/fleet?printer=voron-01')
-  await page.getByTestId('printer-drawer').getByRole('tab', { name: 'Maintenance' }).click()
+  await page.getByTestId('printer-drawer').getByRole('tab', { name: 'Care' }).click()
   const panel = page.getByTestId('maintenance-panel')
   await expect(panel).toBeVisible()
   await expect(page.getByTestId('maintenance-counters')).toContainText('print hours')

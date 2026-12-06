@@ -2,6 +2,7 @@
 // Register a spool, or work on one: load it on a printer (with its slot), put it back on a shelf, weigh it, mark it
 // empty. Every action is a command; the inventory agent books it in the ledger and re-checks alerts and the rule.
 import { computed, reactive, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 
 import Icon from '@/components/ui/Icon.vue'
 import { errorText } from '@/lib/api'
@@ -18,6 +19,7 @@ const emit = defineEmits<{ close: [] }>()
 const inventory = useInventory()
 const printers = usePrinters()
 const toasts = useToasts()
+const { t } = useI18n()
 const busy = ref(false)
 const error = ref('')
 
@@ -87,7 +89,7 @@ const markEmpty = () => run('Spool marked empty', () => inventory.adjust(s().spo
           · weighed {{ spool!.weighed_at ? dateTime(spool!.weighed_at) : 'never' }}
         </p>
         <div class="block">
-          <h3>Load on a printer</h3>
+          <h3>{{ t('filament.putOn') }}</h3>
           <div class="row">
             <label>
               Printer
@@ -97,7 +99,7 @@ const markEmpty = () => run('Spool marked empty', () => inventory.adjust(s().spo
               </select>
             </label>
             <label>Slot<input v-model="act.slot" class="input" maxlength="40" placeholder="AMS 1 · slot 2" /></label>
-            <button v-can="'operator'" type="button" class="btn" :disabled="busy || !act.printer || spool!.status === 'empty'" @click="load">Load</button>
+            <button v-can="'operator'" type="button" class="btn" :disabled="busy || !act.printer || spool!.status === 'empty'" data-testid="spool-put-on" @click="load">{{ t('filament.putOnButton') }}</button>
           </div>
         </div>
         <div v-if="spool!.printer_id" class="block">
@@ -112,7 +114,7 @@ const markEmpty = () => run('Spool marked empty', () => inventory.adjust(s().spo
           <div class="row">
             <label>Net weight (g)<input v-model="act.grams" class="input" inputmode="numeric" data-testid="weigh-grams" /></label>
             <button v-can="'operator'" type="button" class="btn" :disabled="busy" @click="weigh">Save weight</button>
-            <button v-can="'operator'" type="button" class="btn btn-danger" :disabled="busy || spool!.status === 'empty'" @click="markEmpty">Mark empty</button>
+            <button v-can="'operator'" type="button" class="btn btn-danger" :disabled="busy || spool!.status === 'empty'" data-testid="spool-used-up" @click="markEmpty">{{ t('filament.usedUp') }}</button>
           </div>
         </div>
       </template>

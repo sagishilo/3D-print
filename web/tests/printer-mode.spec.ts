@@ -41,14 +41,14 @@ describe('a printer in Bambu App mode', () => {
   })
 
   it('says so on its tile, with the mode badge', () => {
-    const w = mount(PrinterTile, { props: { printer: bambu({ op_mode: 'cloud', online: false, state: null }) } })
+    const w = mount(PrinterTile, { props: { printer: bambu({ op_mode: 'cloud', online: false, state: null }) }, global: { stubs: { RouterLink: { template: '<a><slot /></a>' } } } })
     expect(w.get('[data-testid=mode-badge]').text()).toBe('Bambu App (Cloud)')
     expect(w.text()).toContain('In Bambu App mode')
     expect(w.text()).not.toContain('Not connected')
   })
 
   it('a Farm printer that does not connect says what to check on its tile', () => {
-    const w = mount(PrinterTile, { props: { printer: bambu({ online: false, state: null, link_problem: 'no answer on 8883' }) } })
+    const w = mount(PrinterTile, { props: { printer: bambu({ online: false, state: null, link_problem: 'no answer on 8883' }) }, global: { stubs: { RouterLink: { template: '<a><slot /></a>' } } } })
     expect(w.get('[data-testid=mode-badge]').text()).toBe('Farm (LAN)')
     expect(w.text()).toContain('Not connecting')
   })
@@ -86,7 +86,7 @@ describe('PrinterModeCard', () => {
   it('back to Farm: checks the connection until the printer reports online', async () => {
     vi.useFakeTimers()
     serve(on('POST', '/api/v1/commands/printers.mode', () => json(202, { accepted: true })))
-    const w = mount(PrinterModeCard, { props: { printer: bambu({ op_mode: 'cloud', online: false, state: null }) } })
+    const w = mount(PrinterModeCard, { props: { printer: bambu({ op_mode: 'cloud', online: false, state: null }) }, global: { stubs: { RouterLink: { template: '<a><slot /></a>' } } } })
     await w.get('[data-testid=mode-to-farm]').trigger('click')
     expect(w.get('[data-testid=mode-steps]').text()).toContain('LAN Only Mode > ON')
     expect(w.get('[data-testid=mode-steps]').text()).toContain('Address & access code')

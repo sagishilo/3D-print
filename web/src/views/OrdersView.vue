@@ -16,7 +16,9 @@ import { errorText } from '@/lib/api'
 import { stageLabel } from '@/lib/events'
 import { ago, dateTime, duration, shekels } from '@/lib/format'
 import type { OrderCard } from '@/lib/order-types'
-import { CHANNELS, type DropAction, type DueFilter, dueMatches, itemsSummary } from '@/lib/orders'
+import { CHANNELS, type DropAction, type DueFilter, dueMatches, itemsSummary, nextStep } from '@/lib/orders'
+import { usePrefs } from '@/stores/prefs'
+import { useI18n } from 'vue-i18n'
 import { useLive } from '@/stores/live'
 import { useOrders } from '@/stores/orders'
 import { usePrinters } from '@/stores/printers'
@@ -31,6 +33,8 @@ const printers = usePrinters()
 const system = useSystem()
 const live = useLive()
 const toasts = useToasts()
+const prefs = usePrefs()
+const { t } = useI18n()
 
 onMounted(() => {
   void orders.load()
@@ -95,6 +99,19 @@ async function onDrop(card: OrderCard, action: DropAction) {
   }
 }
 
+/** Simple mode: a card's one button. Moving it on is the same command a drop sends; the rest opens the order. */
+async function onNext(card: OrderCard) {
+  const step = nextStep(card)
+  if (!step) return
+  if (step.kind === 'open') return openOrder(card.order_id)
+  try {
+    await orders.advance(card.order_id, step.to)
+    toasts.info(t('orders.moved', { id: card.order_id, what: t(`orders.next.${step.key}`) }))
+  } catch (err) {
+    toasts.error(t('orders.notMoved', { id: card.order_id }), errorText(err))
+  }
+}
+
 // ---------------------------------------------------------------- nameplates and plates
 const nameplates = computed(() =>
   orders.cards
@@ -116,11 +133,11 @@ const plates = computed(() =>
 <template>
   <div class="page-head">
     <div>
-      <h1>Order Pipeline</h1>
-      <p>Drag to move · dropping into Personalization or Slicing dispatches a NATS job · Printing is driven by printers</p>
+      <h1>{{ t('orders.title') }}</h1>
+      <p>{{ prefs.expert ? t('orders.subtitleExpert') : t('orders.subtitle') }}</p>
     </div>
     <div class="head-actions">
-      <button type="button" class="btn btn-primary" data-testid="new-order-button" v-can="'operator'" @click="creating = true"><Icon name="plus" :size="14" />New manual order</button>
+      <button type="button" class="btn btn-primary" data-testid="new-order-button" v-can="'operator'" @click="creating = true"><Icon name="plus" :size="14" />{{ t('orders.new') }}</button>
     </div>
   </div>
 
@@ -157,7 +174,7 @@ const plates = computed(() =>
 
   <p v-if="orders.error" class="err" role="alert">{{ orders.error }}</p>
 
-  <OrderBoard v-if="view === 'board'" :cards="shown" @open="openOrder" @drop="onDrop" />
+  <OrderBoard v-if="view === 'board'" :cards="shown" :simple="!prefs.expert" @open="openOrder" @drop="onDrop" @next="onNext" />
 
   <section v-else class="panel">
     <div class="table-wrap">

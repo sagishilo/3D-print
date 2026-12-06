@@ -124,7 +124,7 @@ const printer = (over: Partial<Printer> = {}): Printer => ({
 })
 
 describe('PrinterTile', () => {
-  const stubs = { CameraView: { template: '<div class="cam-stub" />' } }
+  const stubs = { CameraView: { template: '<div class="cam-stub" />' }, RouterLink: { template: '<a><slot /></a>' } }
 
   it('shows the state from telemetry', () => {
     const w = mount(PrinterTile, { props: { printer: printer() }, global: { stubs } })

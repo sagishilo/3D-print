@@ -107,7 +107,7 @@ describe('confirm dialog', () => {
 })
 
 describe('PrinterTile on the fleet screen', () => {
-  const stubs = { CameraView: { template: '<div />' } }
+  const stubs = { CameraView: { template: '<div />' }, RouterLink: { template: '<a><slot /></a>' } }
 
   it('offers Cancel for a running print and Bed cleared for a finished one', () => {
     const run = mount(PrinterTile, { props: { printer: printer('a', 'printing'), details: true, history: false }, global: { stubs } })
@@ -115,13 +115,15 @@ describe('PrinterTile on the fleet screen', () => {
     expect(run.find('[aria-label="Bed of a cleared"]').exists()).toBe(false)
     const done = mount(PrinterTile, { props: { printer: printer('d', 'finished', { bed_clear: false }), details: true }, global: { stubs } })
     expect(done.find('[aria-label="Bed of d cleared"]').exists()).toBe(true)
-    expect(done.text()).toContain('Plate done: clear the bed')
+    expect(done.get('[data-testid=tile-state-d]').text()).toBe('Done: take the print off the bed')
   })
 
   it('shows what a calibrating printer is doing', () => {
     const p = printer('v', 'calibrating')
     p.state!.hardware = { stage: 'bed leveling' } as never
-    expect(mount(PrinterTile, { props: { printer: p }, global: { stubs } }).text()).toContain('Calibrating · bed leveling')
+    const w = mount(PrinterTile, { props: { printer: p }, global: { stubs } })
+    expect(w.get('[data-testid=tile-state-v]').text()).toBe('Running a printer check')
+    expect(w.text()).toContain('bed leveling')
   })
 })
 

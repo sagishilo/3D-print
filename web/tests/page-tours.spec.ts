@@ -113,11 +113,13 @@ describe('page tours', () => {
     expect(text('live', 'live-pause-all')).toContain('**Resume**')
   })
 
-  it('Orders covers the 7 columns, New manual order, dragging, auto-advance and failed prints', () => {
+  it('Orders covers the stages (5 plain, 7 in Expert), New order, the next-step button, dragging, auto-advance and failed prints', () => {
     const board = text('orders', 'orders-board')
     for (const col of ['Lead', 'Order received', 'Personalization', 'Slicing / scheduling', 'Printing', 'Quality control', 'Shipped'])
       expect(board).toContain(`**${col}**`)
-    expect(text('orders', 'orders-new')).toContain('**New manual order**')
+    for (const col of ['חדשה', 'בהכנה', 'בדיקת איכות', 'מוכנה למשלוח', 'נשלחה']) expect(text('orders', 'orders-board-simple')).toContain(`**${col}**`)
+    expect(text('orders', 'orders-next')).toContain('**אישור ההזמנה**')
+    expect(text('orders', 'orders-new')).toContain('**הזמנה חדשה**')
     expect(text('orders', 'orders-drag')).toContain('גוררים')
     expect(text('orders', 'orders-auto')).toContain('**off**')
     expect(text('orders', 'orders-failed')).toContain('**Fail · reprint**')
@@ -156,7 +158,7 @@ describe('tour store with several tours', () => {
   it('starts a page tour and remembers each tour separately', () => {
     const t = useTour()
     t.start('orders')
-    expect(t.title).toBe('מדריך לעמוד · Order Pipeline')
+    expect(t.title).toBe('מדריך לעמוד · הזמנות')
     expect(t.step?.id).toBe('orders-intro')
     t.start('orders', TOURS.orders.steps.length - 1)
     t.next()
@@ -220,7 +222,7 @@ describe('TourOverlay prepares the page', () => {
                 ...['overview', 'hardware', 'calibration'].map((id) =>
                   h('button', { 'data-tab': id, 'aria-selected': String(tabSel.value === id), onClick: () => (tabSel.value = id) }, id),
                 ),
-                h('div', { 'data-testid': 'hw-temps' }, 'temps'),
+                h('div', { 'data-tour': 'calibration-routines' }, 'checks'),
               ])
             : null,
         ]),
@@ -231,12 +233,14 @@ describe('TourOverlay prepares the page', () => {
     setActivePinia(pinia)
     const w = mount(defineComponent({ render: () => h('div', [h(TourOverlay), h(RouterView)]) }), { global: { plugins: [router, pinia] }, attachTo: document.body })
     const tour = useTour()
-    const at = (id: string) => TOURS.fleet.steps.findIndex((s) => s.id === id)
+    // Simple mode (the default): the Technical (hardware) steps are left out.
+    const at = (id: string) => TOURS.fleet.steps.filter((s) => s.mode !== 'expert').findIndex((s) => s.id === id)
+    expect(at('fleet-temps')).toBe(-1)
 
-    tour.start('fleet', at('fleet-temps'))
-    await vi_wait(() => open.value && tabSel.value === 'hardware')
+    tour.start('fleet', at('fleet-calibration'))
+    await vi_wait(() => open.value && tabSel.value === 'calibration')
     expect(open.value).toBe(true)
-    expect(tabSel.value).toBe('hardware')
+    expect(tabSel.value).toBe('calibration')
 
     tour.start('fleet', at('fleet-select')) // a step outside the drawer closes it
     await vi_wait(() => !open.value)

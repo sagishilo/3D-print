@@ -18,7 +18,8 @@ import { useConfirm } from '@/stores/confirm'
 import { useLive } from '@/stores/live'
 import { type DisplayStatus, displayStatus, STATUS_TONE, usePrinters } from '@/stores/printers'
 import { useToasts } from '@/stores/toasts'
-import { t } from '@/i18n'
+import { useI18n } from 'vue-i18n'
+import { usePrefs } from '@/stores/prefs'
 import { vCan } from '@/directives/can'
 
 const route = useRoute()
@@ -28,6 +29,10 @@ const auth = useAuth()
 const live = useLive()
 const confirm = useConfirm()
 const toasts = useToasts()
+const prefs = usePrefs()
+const { t } = useI18n()
+// A filter chip in plain words: the count, then the state (fleet.status.*).
+const chip = (n: number, s: DisplayStatus) => `${n} ${t(`fleet.status.${s}`)}`
 
 // ---------------------------------------------------------------- filters and selection
 const ORDER: DisplayStatus[] = ['printing', 'heating', 'paused', 'calibrating', 'failed', 'finished', 'idle', 'offline', 'app']
@@ -111,8 +116,8 @@ async function batch(action: BatchAction) {
 <template>
   <div class="page-head">
     <div>
-      <h1>Printer Fleet</h1>
-      <p>{{ printers.list.length }} printers · telemetry via MQTT / Moonraker · cameras via go2rtc → MJPEG</p>
+      <h1>{{ t('fleet.title') }}</h1>
+      <p>{{ t(prefs.expert ? 'fleet.subtitleExpert' : 'fleet.subtitle', { n: printers.list.length }, printers.list.length) }}</p>
     </div>
     <div class="head-actions">
       <RouterLink v-if="auth.can('operator')" to="/fleet/add" class="btn btn-primary" data-testid="add-printer"><Icon name="plus" :size="14" />Add printer</RouterLink>
@@ -135,7 +140,7 @@ async function batch(action: BatchAction) {
   <div class="toolbar">
     <div class="chips" role="group" aria-label="Filter by state" data-tour="fleet-filters">
       <button type="button" class="chip-btn" :class="{ on: filter === 'all' }" :aria-pressed="filter === 'all'" @click="filter = 'all'">
-        All {{ printers.list.length }}
+        {{ t('fleet.all', { n: printers.list.length }) }}
       </button>
       <button
         v-for="c in counts"
@@ -146,7 +151,7 @@ async function batch(action: BatchAction) {
         :aria-pressed="filter === c.s"
         @click="filter = filter === c.s ? 'all' : c.s"
       >
-        <span class="dot" aria-hidden="true" />{{ c.s === 'app' ? t('printerMode.count', { n: c.n }) : `${c.n} ${c.s}` }}
+        <span class="dot" aria-hidden="true" />{{ c.s === 'app' ? t('printerMode.count', { n: c.n }) : chip(c.n, c.s) }}
       </button>
     </div>
     <button type="button" class="btn btn-sm" :disabled="!shown.length" @click="selectAll">

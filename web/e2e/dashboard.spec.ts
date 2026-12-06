@@ -187,21 +187,21 @@ test.describe('phone', () => {
 test.describe('printer fleet', () => {
   test('details: hardware readings and a calibration run from start to finish', async ({ page }) => {
     await signIn(page, '/fleet')
-    await expect(page.getByRole('heading', { name: 'Printer Fleet' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Printers', exact: true })).toBeVisible()
     await expect(page.getByTestId('printer-voron-01')).toBeVisible()
     await shot(page, '10-fleet')
 
     await page.getByRole('button', { name: 'Details of bambu-02' }).click()
     const drawer = page.getByTestId('printer-drawer')
     await expect(drawer).toBeVisible()
-    await drawer.getByRole('tab', { name: 'Hardware' }).click()
+    await drawer.getByRole('tab', { name: 'Technical' }).click()
     await expect(drawer.getByTestId('hw-connection')).toContainText('01.08.05.00')
     await expect(drawer.getByTestId('hw-ams')).toContainText('PETG')
     await shot(page, '11-fleet-hardware')
     await drawer.getByRole('button', { name: 'Close details' }).click()
 
     await page.getByRole('button', { name: 'Details of voron-01' }).click()
-    await drawer.getByRole('tab', { name: 'Calibration' }).click()
+    await drawer.getByRole('tab', { name: 'Printer checks' }).click()
     await drawer.getByTestId('routine-home').getByRole('button', { name: 'Run' }).click()
     const dialog = page.getByRole('dialog', { name: /Home all axes on voron-01/ })
     const start = dialog.getByRole('button', { name: 'Start home all axes' })
@@ -258,7 +258,7 @@ test.describe('order pipeline', () => {
     test.setTimeout(300_000)
     const customer = `E2E ${Date.now()}`
     await signIn(page, '/orders')
-    await expect(page.getByRole('heading', { name: 'Order Pipeline' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Orders', exact: true })).toBeVisible()
 
     await page.getByTestId('new-order-button').click()
     const dialog = page.getByTestId('new-order')
@@ -316,7 +316,8 @@ test.describe('filament', () => {
   test('scan-register a spool, a minimum that raises and clears an alert, weigh a spool', async ({ page }) => {
     const label = `QR-${Date.now()}`
     await signIn(page, '/filament')
-    await expect(page.getByRole('heading', { name: 'Inventory', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Filament', exact: true })).toBeVisible()
+    await expect(page.getByTestId('on-printers')).toBeVisible()
     const rules = page.getByTestId('reorder-rules')
     await expect(rules.getByTestId('rule-PLA-white')).toBeVisible()
     await shot(page, '30-filament')

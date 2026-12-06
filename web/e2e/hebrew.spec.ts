@@ -75,13 +75,13 @@ test('the phone app: manifest, service worker and the farm’s certificate', asy
 
 const SCREENS: [string, string, RegExp][] = [
   ['/today', 'today', /בית/],
-  ['/orders', 'orders', /מסלול ההזמנות/],
+  ['/orders', 'orders', /הזמנות/],
   ['/schedule', 'schedule', /לוח הדפסות/],
-  ['/fleet', 'fleet', /צי המדפסות/],
+  ['/fleet', 'fleet', /מדפסות/],
   ['/store', 'store', /הזמנות מהחנות/],
   ['/finance?tab=documents', 'finance', /כספים/],
   ['/catalog', 'catalog', /קטלוג/],
-  ['/filament', 'inventory', /מלאי/],
+  ['/filament', 'inventory', /פילמנט/],
   ['/system', 'system', /מערכת וסוכנים/],
   ['/integrations', 'integrations', /חיבורים/],
 ]
