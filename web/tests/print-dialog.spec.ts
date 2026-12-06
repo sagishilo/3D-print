@@ -140,7 +140,7 @@ describe('the Print dialog', () => {
     await settle()
     const steps = w.get('[data-testid=pd-studio-steps]').text()
     expect(steps).toContain('No file with 6 pieces per print yet')
-    expect(steps).toContain('Set number of copies › 6')
+    expect(steps).toContain('Clone and type 5 in Number of copies (6 pieces in all)')
     expect(steps).toContain('named CUBE.gcode.3mf')
     expect(w.get('[data-testid=pd-print]').text()).toBe('Print 1')
     w.unmount()

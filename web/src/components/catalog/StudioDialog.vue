@@ -5,6 +5,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import StudioGuideDialog from '@/components/studio/StudioGuideDialog.vue'
 import Icon from '@/components/ui/Icon.vue'
 import { errorText } from '@/lib/api'
 import { STUDIO_FOLDER, type StudioState } from '@/lib/catalog'
@@ -17,6 +18,7 @@ const catalog = useCatalog()
 const state = ref<StudioState | null>(null)
 const error = ref('')
 const tab = ref<'imports' | 'printers' | 'filaments'>('imports')
+const guide = ref(false)
 const search = ref('')
 let timer: ReturnType<typeof setInterval> | null = null
 
@@ -57,6 +59,7 @@ const fmt = (n: number | null | undefined, d = 0) => (n == null ? '—' : n.toFi
         <span>{{ t('studio.how') }}</span>
         <code class="mono" translate="no">{{ STUDIO_FOLDER }}</code>
         <span class="muted small">{{ t('studio.howNew') }}</span>
+        <button type="button" class="btn btn-sm guide-btn" data-testid="studio-guide-open" @click="guide = true">{{ t('studioGuide.showMe') }}</button>
       </div>
       <p v-if="error" class="err" role="alert">{{ error }}</p>
       <p v-else-if="state && !state.connected" class="muted small" data-testid="studio-not-connected">{{ t('studio.notConnected') }}</p>
@@ -116,6 +119,7 @@ const fmt = (n: number | null | undefined, d = 0) => (n == null ? '—' : n.toFi
         <p class="muted small">{{ t('studio.costNote') }}</p>
       </template>
     </section>
+    <StudioGuideDialog v-if="guide" pick @close="guide = false" />
   </div>
 </template>
 
@@ -157,6 +161,9 @@ h2 {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   font-size: 13px;
+}
+.guide-btn {
+  align-self: flex-start;
 }
 .how code {
   direction: ltr;

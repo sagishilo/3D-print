@@ -6,6 +6,7 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import ProductDialog from '@/components/catalog/ProductDialog.vue'
+import StudioGuide from '@/components/studio/StudioGuide.vue'
 import Icon from '@/components/ui/Icon.vue'
 import { vCan } from '@/directives/can'
 import { command, errorText } from '@/lib/api'
@@ -77,11 +78,9 @@ const TONE: Record<string, string> = { added: 'ok', updated: 'ok', skipped: 'war
       <code class="mono" translate="no" data-testid="studio-folder">{{ STUDIO_FOLDER }}</code>
       <button type="button" class="btn btn-sm" data-testid="studio-copy" @click="copy"><Icon name="copy" :size="14" />{{ copied ? t('settings.copied') : t('settings.copy') }}</button>
     </div>
-    <ol class="how small">
-      <li>{{ t('settings.how1') }}</li>
-      <li>{{ t('settings.how2') }}</li>
-      <li>{{ t('settings.how3') }}</li>
-    </ol>
+    <p class="small">{{ t('settings.howShort') }}</p>
+    <h3>{{ t('studioGuide.title') }}</h3>
+    <StudioGuide pick />
     <p v-if="error" class="err" role="alert">{{ error }}</p>
     <p v-else-if="state" class="small watch" :class="{ on: state.connected || state.imports.length }" data-testid="studio-watching">
       <span class="dot" aria-hidden="true" />{{ state.connected || state.imports.length ? t('settings.watching') : t('settings.notWatching') }}
@@ -133,13 +132,6 @@ p {
   background: var(--surface-2);
   direction: ltr;
   user-select: all;
-}
-.how {
-  margin: 0;
-  padding-inline-start: 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
 }
 .watch {
   display: flex;

@@ -4,10 +4,12 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import StudioGuideDialog from '@/components/studio/StudioGuideDialog.vue'
 import Icon from '@/components/ui/Icon.vue'
 import ToggleSwitch from '@/components/ui/ToggleSwitch.vue'
 import { type CatalogProduct, CATEGORY_LABEL, isDraft, minutes, trendLabel } from '@/lib/catalog'
 import { studioFile } from '@/lib/printPlan'
+import { DEFAULT_PRESET, PRINTER_PRESET } from '@/lib/studio-guide'
 import { shekels } from '@/lib/format'
 import { vCan } from '@/directives/can'
 import { nicheColor } from '@/lib/niches'
@@ -30,6 +32,7 @@ const niche = useNiche()
 // The one next step a product needs, if any: a draft wants a name and price; an unsliced model wants Bambu Studio.
 const draft = computed(() => isDraft(props.product))
 const howTo = ref(false)
+const guide = ref(false)
 const trend = computed(() => trendLabel(props.product))
 const trendTone = computed(() => ((props.product.trend_pct ?? 0) < 0 ? 'down' : 'up'))
 /** Demand not covered by what is already being printed for stock. */
@@ -134,6 +137,8 @@ const part = computed(() => {
       <span>{{ t('products.preparing') }}</span>
       <button type="button" class="btn btn-sm" :aria-expanded="howTo" :data-testid="`howto-${product.sku}`" @click="howTo = !howTo">{{ t('products.howTo') }}</button>
       <p v-if="howTo" class="small howto">{{ t('products.howToText', { file: studioFile(product.sku) }) }}</p>
+      <button v-if="howTo" type="button" class="btn btn-sm" :data-testid="`guide-${product.sku}`" @click="guide = true">{{ t('studioGuide.showMe') }}</button>
+      <StudioGuideDialog v-if="guide" kind="one" :file="studioFile(product.sku)" :printer="PRINTER_PRESET[product.printer_model ?? ''] ?? DEFAULT_PRESET" @close="guide = false" />
     </div>
     <div class="print-row" :data-testid="`print-row-${product.sku}`">
       <button v-can="'operator'" type="button" class="btn btn-primary print" :disabled="!canPrint" :aria-label="t('catalog.printLabel', { sku: product.sku })" :title="canPrint ? '' : product.print?.message" :data-testid="`print-${product.sku}`" @click="emit('print')">

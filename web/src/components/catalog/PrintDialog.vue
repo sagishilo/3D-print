@@ -7,9 +7,11 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import StudioGuideDialog from '@/components/studio/StudioGuideDialog.vue'
 import Icon from '@/components/ui/Icon.vue'
 import { errorText } from '@/lib/api'
 import { type CatalogProduct, minutes } from '@/lib/catalog'
+import { DEFAULT_PRESET, type GuideKind, PRINTER_PRESET } from '@/lib/studio-guide'
 import {
   clampPerPlate, colourChoices, demand, MAX_QUANTITY, mixGain, mixPrinters, perPlateOptions, type PrintPlan,
 } from '@/lib/printPlan'
@@ -35,6 +37,8 @@ const mix = ref(false)
 const plan = ref<PrintPlan | null>(null)
 const error = ref('')
 const busy = ref(false)
+const guide = ref<{ kind: GuideKind; n: number } | null>(null)    // the Bambu Studio picture guide, when open
+const preset = computed(() => PRINTER_PRESET[props.product.printer_model ?? ''] ?? DEFAULT_PRESET)
 const pending = ref(true)          // a plan for the current choices is on its way: say so, not "no file"
 
 onMounted(() => {
@@ -42,7 +46,7 @@ onMounted(() => {
   document.addEventListener('keydown', onKey)
 })
 onUnmounted(() => document.removeEventListener('keydown', onKey))
-const onKey = (e: KeyboardEvent) => e.key === 'Escape' && emit('close')
+const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !guide.value && emit('close')
 
 const colours = computed(() => colourChoices(props.product, printers.list))
 const colourName = (c: string) => (te(`colors.${c}`) ? t(`colors.${c}`) : c)
@@ -180,6 +184,9 @@ async function print() {
               <li>{{ t('printDialog.mixStep3') }}</li>
               <li>{{ t('printDialog.mixStep4', { file: plan.studio_file }) }}</li>
             </ol>
+            <button type="button" class="btn btn-sm" data-testid="pd-guide-mix" @click="guide = { kind: 'mix', n: Object.keys(wanted).length }">
+              {{ t('studioGuide.showMe') }}
+            </button>
           </div>
         </template>
       </section>
@@ -211,10 +218,13 @@ async function print() {
         <p class="small">{{ t('printDialog.notPreparedText') }}</p>
         <ol class="small">
           <li>{{ t('printDialog.step1') }}</li>
-          <li>{{ t('printDialog.step2', { n: perPlate }) }}</li>
+          <li>{{ t('printDialog.step2', { n: perPlate, more: perPlate - 1 }) }}</li>
           <li>{{ t('printDialog.step3') }}</li>
           <li>{{ t('printDialog.step4', { file: plan.studio_file }) }}</li>
         </ol>
+        <button type="button" class="btn btn-sm" data-testid="pd-guide-copies" @click="guide = { kind: perPlate > 1 ? 'copies' : 'one', n: perPlate }">
+          {{ t('studioGuide.showMe') }}
+        </button>
       </section>
 
       <section class="summary" data-testid="pd-summary" aria-live="polite">
@@ -248,6 +258,7 @@ async function print() {
         </button>
       </footer>
     </form>
+    <StudioGuideDialog v-if="guide" :kind="guide.kind" :n="guide.n" :file="plan?.studio_file" :printer="preset" @close="guide = null" />
   </div>
 </template>
 
