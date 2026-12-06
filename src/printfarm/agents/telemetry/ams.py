@@ -68,15 +68,28 @@ def distance(a: str, b: str) -> float:
     return sum((x - y) ** 2 for x, y in zip(ra, rb, strict=True)) ** 0.5
 
 
-def ams_mapping(filaments: Sequence[Filament], trays: Sequence[Tray], want: str = "") -> list[int]:
+def ams_mapping(filaments: Sequence[Filament], trays: Sequence[Tray], want: str = "",
+                wants: Sequence[str] = ()) -> list[int]:
     """The ``ams_mapping`` for a plate that uses ``filaments`` on an AMS loaded with ``trays``.
 
     ``want``: the colour the farm scheduled a one-colour plate in (the Print dialog may choose another colour than the
-    file was sliced with): its filament is fed from a slot of the same type holding that colour."""
+    file was sliced with): its filament is fed from a slot of the same type holding that colour. ``wants``: a
+    colour-mix plate (M5), the colour for each filament id (index 0 = filament 1): each from its own slot."""
     if not filaments:
         return []
     if not trays:
         raise AmsError("the AMS reports no loaded slots: load the filament (or check the AMS is connected)")
+    named = [(fid, kind, (wants[fid - 1] if 0 < fid <= len(wants) else "").strip().lower()) for fid, kind, _ in filaments]
+    if wants and all(c in NAMES for _, _, c in named):
+        free, chosen = list(trays), {}
+        for fid, kind, colour in named:
+            slot = next((t for t in free if t[1].upper() == kind.upper() and color_name(t[2]) == colour), None)
+            if slot is None:
+                loaded = ", ".join(f"slot {t[0] + 1}: {t[1]} {color_name(t[2]) or t[2]}".strip() for t in trays)
+                raise AmsError(f"the plate needs {kind} {colour} and the AMS has none free ({loaded})")
+            chosen[fid] = slot[0]
+            free.remove(slot)
+        return [chosen.get(i, -1) for i in range(1, max(chosen) + 1)]
     want = want.strip().lower()
     if want in NAMES and len(filaments) == 1:       # a colour the farm knows; anything else: the file's colour
         fid, kind, _ = filaments[0]

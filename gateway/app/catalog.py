@@ -31,7 +31,7 @@ from printfarm.contracts.catalog import (
 from printfarm.contracts.messages import ModelLookupQuery
 from printfarm.contracts.sources import SITES, licence_check, parse_model_url, trademark_terms
 from printfarm.hardware import sliced_for
-from printfarm.plates import max_per_plate, plan_summary
+from printfarm.plates import max_per_plate, mix_slots, plan_mix, plan_summary
 
 from . import auth
 from .niches import niche_scope
@@ -177,7 +177,7 @@ async def products(request: Request, category: str | None = None, sort: str = "d
 # ------------------------------------------------------------ pieces per print (the Print dialog)
 
 PLATES_SQL = ("SELECT sku, file_sha256, file_name, pieces, printer_model, filament_count, colors, est_grams, est_minutes, "
-              "max_z_mm, footprint_w, footprint_d, piece_w, piece_d, created_at FROM catalog.product_plates")
+              "max_z_mm, footprint_w, footprint_d, piece_w, piece_d, piece_filaments, created_at FROM catalog.product_plates")
 
 
 def _plate(v: dict) -> dict:
@@ -186,7 +186,8 @@ def _plate(v: dict) -> dict:
             "colors": v["colors"] or [], "est_grams": v["est_grams"], "est_minutes": v["est_minutes"],
             "max_z_mm": v["max_z_mm"], "footprint_mm": [v["footprint_w"], v["footprint_d"]],
             "piece_mm": [v["piece_w"], v["piece_d"]] if v["piece_w"] and v["piece_d"] else None,
-            "file_name": v["file_name"], "created_at": v["created_at"]}
+            "file_name": v["file_name"], "created_at": v["created_at"],
+            "piece_filaments": list(v.get("piece_filaments") or [])}
 
 
 def piece_size(product: dict, plates: list[dict]) -> list[float] | None:
@@ -200,7 +201,22 @@ def piece_size(product: dict, plates: list[dict]) -> list[float] | None:
     return None
 
 
-def print_plan(product: dict, plates: list[dict], printers: list[dict], quantity: int, per_plate: int | None) -> dict:
+def _numbers(plan: dict | None) -> dict | None:
+    return {k: plan[k] for k in ("prints", "minutes", "grams", "spares")} if plan else None
+
+
+def mix_plan(demand: dict[str, int], options: list[dict], per_plate: int | None) -> dict:
+    """M5, the Print dialog's "Mix colours in one print": separate prints against a colour-mix plate, in numbers."""
+    pm = plan_mix(demand, options, per_plate)
+    mixed = pm["mixed"]
+    return {"choice": pm["choice"], "separate": _numbers(pm["separate"]),
+            "mixed": {**_numbers(mixed), "rounds": mixed["rounds"], "pieces": mixed["plate"]["pieces"],
+                      "colours": {str(f): c for f, c in sorted(mixed["assign"].items())}} if mixed else None,
+            "plates": sorted({len(s) for o in options if (s := mix_slots(o))})}
+
+
+def print_plan(product: dict, plates: list[dict], printers: list[dict], quantity: int, per_plate: int | None,
+               colours: dict[str, int] | None = None) -> dict:
     """What the Print dialog shows (pure; tests/test_plates.py): the prepared plates, about how many pieces fit on
     each printer, and how ``quantity`` pieces would be printed (the saga's own plan, printfarm/plates.py)."""
     piece = piece_size(product, plates)
@@ -218,19 +234,41 @@ def print_plan(product: dict, plates: list[dict], printers: list[dict], quantity
     options = [{**v, "artifact_uri": ""} for v in plates] or (
         [{"pieces": product.get("pieces") or 1, "est_minutes": product["est_minutes"], "est_grams": product["est_grams"],
           "printer_model": product.get("printer_model")}] if product.get("sliced") else [])
-    prepared = sorted({v["pieces"] for v in options})
+    prepared = sorted({v["pieces"] for v in options if not mix_slots(v)})     # colour mixes are offered apart
     return {"sku": product["sku"], "quantity": quantity, "per_plate": per_plate, "piece_mm": piece,
             "prepared": prepared, "has_per_plate": per_plate is None or per_plate in prepared,
             "max": max(known) if known else None, "printers": fits,
             "plan": plan_summary(quantity, options, per_plate),
+            "mix": mix_plan(colours, options, per_plate) if colours and len(colours) > 1 else None,
             "studio_file": f"{product['sku']}.gcode.3mf"}
+
+
+_COLOURS = re.compile(r"^[a-z]{1,20}:\d{1,2}$")
+
+
+def parse_colours(text: str) -> dict[str, int] | None:
+    """``red:2,blue:1`` (the Print dialog's colours and how many of each) -> {"red": 2, "blue": 1}."""
+    if not text:
+        return None
+    out: dict[str, int] = {}
+    for part in text.split(","):
+        if not _COLOURS.match(part):
+            raise HTTPException(422, "colors: colour:count, comma separated")
+        c, n = part.split(":")
+        out[c] = out.get(c, 0) + int(n)
+    if not 0 < sum(out.values()) <= 50 or len(out) > 8:
+        raise HTTPException(422, "colors: 1 to 50 pieces, up to 8 colours")
+    return out
 
 
 @router.get("/products/{sku}/plan", dependencies=[Depends(auth.require_auth)])
 async def product_plan(sku: str, request: Request, quantity: int = Query(1, ge=1, le=50),
-                       per_plate: int | None = Query(None, ge=1, le=500)):
+                       per_plate: int | None = Query(None, ge=1, le=500), colors: str = Query("", max_length=200)):
     if not valid_sku(sku):
         raise HTTPException(400, "bad SKU")
+    colours = parse_colours(colors)
+    if colours:
+        quantity = sum(colours.values())
     db = request.app.state.db
     row = await db.fetchrow("SELECT sku, sliced, pieces, printer_model, footprint_w, footprint_d, est_minutes, "
                             "est_grams FROM catalog.products WHERE sku = %s", (sku,))
@@ -238,7 +276,7 @@ async def product_plan(sku: str, request: Request, quantity: int = Query(1, ge=1
         raise HTTPException(404, f"no SKU {sku}")
     plates = [_plate(v) for v in await db.fetchall(PLATES_SQL + " WHERE sku = %s ORDER BY pieces, created_at", (sku,))]
     printers = await db.fetchall("SELECT printer_id, vendor, model, bed_w, bed_d FROM fleet.printers ORDER BY printer_id")
-    return print_plan(row, plates, printers, quantity, per_plate)
+    return print_plan(row, plates, printers, quantity, per_plate, colours)
 
 
 @router.get("/products/{sku}", dependencies=[Depends(auth.require_auth)])

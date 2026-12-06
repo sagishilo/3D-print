@@ -17,6 +17,22 @@ export interface ProductPlate {
   piece_mm: [number, number] | null
   file_name: string
   created_at: string | null
+  piece_filaments?: number[] // M5: the filament of each piece (0: several); several single-colour pieces = a colour mix
+}
+
+export interface MixNumbers {
+  prints: number
+  minutes: number
+  grams: number
+  spares: number
+}
+
+/** M5: separate one-colour prints against a prepared colour-mix plate, for pieces in several colours. */
+export interface MixPlan {
+  choice: 'mixed' | 'separate'
+  separate: MixNumbers | null
+  mixed: (MixNumbers & { rounds: number; pieces: number; colours: Record<string, string> }) | null
+  plates: number[] // how many colours the prepared mix plates have
 }
 
 export interface PlanInNumbers {
@@ -38,13 +54,16 @@ export interface PrintPlan {
   printers: { printer_id: string; model: string | null; max: number | null }[]
   plan: PlanInNumbers | null
   studio_file: string // the name to export the new plate as ("CUBE.gcode.3mf")
+  mix?: MixPlan | null // several colours asked for
 }
 
 export const MAX_QUANTITY = 50
 
-export function planUrl(sku: string, quantity: number, perPlate: number | null): string {
+export function planUrl(sku: string, quantity: number, perPlate: number | null, colours: Record<string, number> = {}): string {
   const q = new URLSearchParams({ quantity: String(Math.min(MAX_QUANTITY, Math.max(1, Math.floor(quantity) || 1))) })
   if (perPlate) q.set('per_plate', String(perPlate))
+  const several = Object.entries(colours).filter(([, n]) => n > 0)
+  if (several.length > 1) q.set('colors', several.map(([c, n]) => `${c}:${n}`).join(','))
   return `/api/v1/catalog/products/${encodeURIComponent(sku)}/plan?${q}`
 }
 
@@ -78,3 +97,34 @@ export function clampPerPlate(n: number, max: number | null): number | null {
 
 /** The name to export a product's plate as in Bambu Studio: the farm adds a file of that name to the product. */
 export const studioFile = (sku: string) => sku + '.gcode.3mf'
+
+/** Pieces per colour from the dialog's rows (a colour chosen twice counts once, summed). */
+export function demand(rows: { colour: string; qty: number }[]): Record<string, number> {
+  const out: Record<string, number> = {}
+  for (const r of rows) {
+    const n = Math.max(0, Math.floor(Number(r.qty)) || 0)
+    if (r.colour && n) out[r.colour] = (out[r.colour] ?? 0) + n
+  }
+  return out
+}
+
+/** The printers with a filament box (AMS) that have every one of these colours of the material loaded now: where a
+ *  colour-mix print can go (M5). */
+export function mixPrinters(material: string, colours: string[], printers: Printer[]): Printer[] {
+  const m = material.trim().toLowerCase()
+  return printers.filter((p) => {
+    if (!(p.ams_slots ?? 0)) return false
+    const loaded = (p.ams_filaments ?? []).map(splitFilament).filter((f) => f.material.trim().toLowerCase() === m).map((f) => f.color)
+    return colours.every((c) => loaded.includes(c))
+  })
+}
+
+/** Minutes each print adds on top of its print time (heat-up, clearing the bed): printfarm/plates.py
+ *  PRINT_OVERHEAD_MIN, the same number the farm decides with. */
+export const PRINT_OVERHEAD_MIN = 10
+
+/** How much sooner (minutes, overhead included) and how many grams more the mixed plan is than the separate one. */
+export function mixGain(separate: MixNumbers, mixed: MixNumbers): { minutes: number; grams: number } {
+  const time = (n: MixNumbers) => n.minutes + PRINT_OVERHEAD_MIN * n.prints
+  return { minutes: Math.round(time(separate) - time(mixed)), grams: Math.round(mixed.grams - separate.grams) }
+}

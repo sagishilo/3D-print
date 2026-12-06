@@ -71,6 +71,9 @@ class OrderLine(BaseModel):
     # catalog lines: pieces on one print, as chosen in the Print dialog (a prepared plate with that count is used);
     # None = the farm chooses: the fewest prints, then the fewest spare pieces
     per_plate: int | None = Field(default=None, ge=1, le=500)
+    # catalog lines (M5): the Print dialog's "Mix colours in one print": lines of the same SKU in other colours may
+    # share a prepared colour-mix plate (an AMS feeds each colour), when that is faster than separate prints
+    mix: bool = False
 
     @model_validator(mode="after")
     def _known_product(self) -> OrderLine:
@@ -88,6 +91,8 @@ class OrderLine(BaseModel):
             raise ValueError("only a catalog item has a SKU")
         if self.per_plate is not None and self.product != "catalog":
             raise ValueError("only a catalog item has pieces per print")
+        if self.mix and self.product != "catalog":
+            raise ValueError("only catalog items mix colours")
         if self.niche and not NICHE_RE.match(self.niche):
             raise ValueError(f"bad niche {self.niche!r}")
         return self

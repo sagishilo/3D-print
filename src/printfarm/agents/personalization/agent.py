@@ -419,12 +419,14 @@ class PersonalizationAgent(Agent):
         await conn.execute(
             "INSERT INTO catalog.product_plates (sku, file_sha256, file_uri, file_name, pieces, printer_model, "
             "filament_count, colors, est_grams, est_minutes, max_z_mm, footprint_w, footprint_d, piece_w, piece_d, "
-            "created_by) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
+            "piece_filaments, created_by) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
             "ON CONFLICT (sku, file_sha256) DO UPDATE SET file_name = EXCLUDED.file_name, est_grams = EXCLUDED.est_grams, "
-            "est_minutes = EXCLUDED.est_minutes, piece_w = EXCLUDED.piece_w, piece_d = EXCLUDED.piece_d",
+            "est_minutes = EXCLUDED.est_minutes, piece_w = EXCLUDED.piece_w, piece_d = EXCLUDED.piece_d, "
+            "piece_filaments = EXCLUDED.piece_filaments",
             (sku, file["file_sha256"], file["file_uri"], file["file_name"][:200], info.pieces, info.printer_model, count,
              Jsonb([c for _, _, c in info.filaments if c]), grams, minutes, info.max_z_mm, file["footprint_w"],
-             file["footprint_d"], piece[0] if piece else None, piece[1] if piece else None, by))
+             file["footprint_d"], piece[0] if piece else None, piece[1] if piece else None,
+             Jsonb(list(info.piece_filaments)), by))
 
     async def _source(self, cmd: UpsertCatalogProduct, row, info: ThreeMfInfo | None) -> dict:
         """The product's model page, designer and licence after this save: what the command says (None: keep), else
@@ -641,6 +643,7 @@ class PersonalizationAgent(Agent):
             pieces=v["pieces"], artifact_uri=v["file_uri"], footprint_mm=(v["footprint_w"], v["footprint_d"]),
             est_grams=v["est_grams"], est_minutes=v["est_minutes"], printer_model=v["printer_model"],
             filament_count=v["filament_count"], max_z_mm=v["max_z_mm"], colors=list(v["colors"] or []),
+            piece_filaments=list(v.get("piece_filaments") or []),
         ) for v in await (await conn.execute(
             "SELECT * FROM catalog.product_plates WHERE sku = %s ORDER BY pieces, created_at", (cmd.sku,))).fetchall()
             if row["sliced"] and local_path(v["file_uri"]).is_file()]
@@ -649,4 +652,5 @@ class PersonalizationAgent(Agent):
             footprint_mm=(row["footprint_w"], row["footprint_d"]), est_grams=row["est_grams"],
             est_minutes=row["est_minutes"], sliced=row["sliced"], printer_model=row["printer_model"],
             filament_count=row["filament_count"], max_z_mm=row["max_z_mm"], pieces=row["pieces"], plates=plates,
+            color=row["color"] or "",
         ), cause=env)

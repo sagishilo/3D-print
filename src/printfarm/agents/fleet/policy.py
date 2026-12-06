@@ -66,6 +66,7 @@ class QJob:
     printer_model: str | None = None   # sliced for this printer model (slicer printer_model_id)
     filament_count: int = 1            # > 1: a multi-colour file (AMS)
     max_z_mm: float | None = None      # plate height, when known
+    colors: tuple[str, ...] = ()       # a colour-mix plate (M5): every colour it needs loaded, per filament id
 
     def spec(self) -> JobSpec:
         return JobSpec(self.job_id, self.w, self.d, self.est_minutes, self.est_grams, self.priority, self.due_by,
@@ -104,6 +105,9 @@ def unfit(p: QPrinter, j: QJob) -> str | None:
         return f"{j.max_z_mm:.0f} mm tall: this printer prints up to {p.max_z:.0f} mm"
     if (j.material, j.color) not in p.filaments():
         return f"needs {j.material} {j.color} loaded"
+    for c in j.colors:
+        if c and (j.material, c) not in p.filaments():
+            return f"needs {j.material} {c} loaded"
     return None
 
 
@@ -251,7 +255,7 @@ def qjob(r: Mapping[str, Any]) -> QJob:
     return QJob(r["job_id"], r["order_id"], r["material"], r["color"], r["footprint_w"], r["footprint_d"],
                 r["est_minutes"], r["est_grams"], r["priority"], r["due_by"], r["created_at"], r["whole_plate"],
                 bool(r.get("hold")), r.get("pinned_printer"), r.get("rank"), r.get("printer_model"),
-                int(r.get("filament_count") or 1), r.get("max_z_mm"))
+                int(r.get("filament_count") or 1), r.get("max_z_mm"), tuple(r.get("colors") or ()))
 
 
 @dataclass

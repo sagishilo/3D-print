@@ -182,14 +182,21 @@ export const useCatalog = defineStore('catalog', () => {
     studio: () => api<StudioState>('/api/v1/catalog/studio'),
     /** Print one piece now: a stock order of 1, scheduled at once (the gateway refuses a file no printer can print). */
     printNow: (sku: string) => command('catalog.batch', { items: [{ product: 'catalog', sku, quantity: 1 }], notes: 'Print' }),
-    /** The Print dialog: N pieces in a colour loaded on a printer, with a chosen number in each print (null: the
-     *  farm chooses). Only what differs from the catalog is sent. */
-    print: (sku: string, o: { quantity: number; color?: string; per_plate?: number | null }) => {
-      const item: Record<string, unknown> = { product: 'catalog', sku, quantity: o.quantity }
-      if (o.color) item.color = o.color
-      if (o.per_plate) item.per_plate = o.per_plate
-      return command('catalog.batch', { items: [item], notes: 'Print' })
+    /** The Print dialog: pieces in one or more colours loaded on a printer, with a chosen number in each print (null:
+     *  the farm chooses) and, for several colours, whether they may share a colour-mix print (M5). One order line per
+     *  colour; only what differs from the catalog is sent. */
+    print: (sku: string, o: { quantity: number; color?: string; per_plate?: number | null; mix?: boolean },
+      more: { quantity: number; color: string }[] = []) => {
+      const line = (quantity: number, color?: string) => {
+        const item: Record<string, unknown> = { product: 'catalog', sku, quantity }
+        if (color) item.color = color
+        if (o.per_plate) item.per_plate = o.per_plate
+        if (o.mix) item.mix = true
+        return item
+      }
+      return command('catalog.batch', { items: [line(o.quantity, o.color), ...more.map((m) => line(m.quantity, m.color))], notes: 'Print' })
     },
-    plan: (sku: string, quantity: number, perPlate: number | null) => api<PrintPlan>(planUrl(sku, quantity, perPlate)),
+    plan: (sku: string, quantity: number, perPlate: number | null, colours: Record<string, number> = {}) =>
+      api<PrintPlan>(planUrl(sku, quantity, perPlate, colours)),
   }
 })

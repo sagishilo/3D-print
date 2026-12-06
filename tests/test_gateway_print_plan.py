@@ -63,3 +63,21 @@ def test_the_plan_endpoint(monkeypatch):
         assert body["plan"]["prints"] == 1 and body["max"] == 49
         assert "file_uri" not in str(body)
         assert c.get("/api/v1/catalog/products/CUBE/plan?quantity=0").status_code == 422
+
+
+def test_colours_compare_mixing_with_separate_prints():
+    from app.catalog import parse_colours, print_plan
+
+    mix = {**plate(4, 150, 80), "filament_count": 2, "piece_filaments": [1, 1, 2, 2]}
+    plan = print_plan(PRODUCT, [plate(1, 40, 18), mix], PRINTERS, 4, None, {"red": 2, "blue": 2})
+    assert plan["prepared"] == [1]                                   # the mix plate is not a one-colour choice
+    m = plan["mix"]
+    assert m["choice"] == "mixed" and m["plates"] == [2]
+    assert m["separate"] == {"prints": 4, "minutes": 160.0, "grams": 72.0, "spares": 0}
+    assert (m["mixed"]["prints"], m["mixed"]["minutes"], m["mixed"]["grams"]) == (1, 150.0, 80.0)
+    assert sorted(m["mixed"]["colours"].values()) == ["blue", "red"]
+    assert print_plan(PRODUCT, [plate(1, 40, 18)], PRINTERS, 2, None, {"red": 2})["mix"] is None
+    assert parse_colours("red:2,blue:1,red:1") == {"red": 3, "blue": 1}
+    for bad in ("red", "Red:2", "red:2;blue:1", "red:60"):
+        with pytest.raises(Exception):  # noqa: B017 - HTTPException 422
+            parse_colours(bad)

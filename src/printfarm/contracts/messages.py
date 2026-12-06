@@ -449,6 +449,8 @@ class PlateOption(BaseModel):
     filament_count: int = Field(default=1, ge=1, le=16)
     max_z_mm: float | None = None
     colors: list[str] = Field(default_factory=list)
+    # the slicer filament id of each piece on the plate (0: a piece in several colours); [] = not known (M5)
+    piece_filaments: list[int] = Field(default_factory=list)
 
 
 class ModelReady(Event):
@@ -466,6 +468,7 @@ class ModelReady(Event):
     max_z_mm: float | None = None      # height of the sliced plate, when the slicer says
     pieces: int = Field(default=1, ge=1, le=500)       # copies one print of artifact_uri makes
     plates: list[PlateOption] = Field(default_factory=list)   # catalog: every prepared plate (pieces per print)
+    color: str = ""              # catalog: the product's own colour (only spares in it go to its shelf)
 
 
 class ModelFailed(Event):
@@ -677,6 +680,9 @@ class EnqueueJob(Command):
     max_z_mm: float | None = None      # needs a printer at least this tall
     pieces: int = Field(default=1, ge=1, le=500)   # pieces this plate makes (some may be spares for the shelf)
     units: int = Field(default=1, ge=1, le=500)    # order units it covers
+    # a colour-mix plate (M5): the colour of each slicer filament id, in order (index 0 = filament 1; "" unused). All
+    # must be loaded on the printer's AMS; ``color`` is the first of them
+    colors: list[str] = Field(default_factory=list)
 
 
 class CancelOrderJobs(Command):
@@ -759,6 +765,7 @@ class StartPrint(Command):
     # holding this colour, which may differ from the colour it was sliced with (the Print dialog's colour)
     material: str = ""
     color: str = ""
+    colors: list[str] = Field(default_factory=list)   # a colour-mix plate: the colour of each filament id (EnqueueJob)
 
 
 class PausePrint(Command):

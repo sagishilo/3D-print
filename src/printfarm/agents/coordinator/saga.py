@@ -59,7 +59,7 @@ from printfarm.contracts.messages import (
 )
 from printfarm.contracts.orders import OrderLine, price_order, product_type
 from printfarm.contracts.stock import take_from_stock
-from printfarm.plates import plan_plates
+from printfarm.plates import mix_slots, plan_mix, plan_plates
 
 MAX_PRINT_ATTEMPTS = 2      # per unit, between two operator retries
 MAX_QC_ROUNDS = 3           # failed QC checks of one order before a person must look
@@ -230,7 +230,8 @@ def _enqueue_plate(ctx: dict, keys: list[str], plate: dict) -> EnqueueJob:
     jid = job_id(oid, iid, unit, ctx["units"][lead]["attempt"])
     for k in keys:
         ctx["units"][k].update(status="queued", job=jid)
-    ctx.setdefault("plates", {})[jid] = {"item": iid, "units": keys, "pieces": plate["pieces"]}
+    ctx.setdefault("plates", {})[jid] = {"item": iid, "units": keys, "pieces": plate["pieces"],
+                                         "spares": {item["color"]: plate["pieces"] - len(keys)}}
     return EnqueueJob(
         job_id=jid, order_id=oid, artifact_uri=plate["artifact_uri"], material=item["material"], color=item["color"],
         footprint_mm=tuple(plate["footprint_mm"]), est_grams=plate["est_grams"], est_minutes=plate["est_minutes"],
@@ -239,13 +240,71 @@ def _enqueue_plate(ctx: dict, keys: list[str], plate: dict) -> EnqueueJob:
         max_z_mm=plate.get("max_z_mm"), pieces=plate["pieces"], units=len(keys))
 
 
+def _enqueue_mix(ctx: dict, plan: dict, by_colour: dict[str, list[str]]) -> EnqueueJob:
+    """One print of a colour-mix plate (M5): each slicer filament id fed one colour on the AMS, its pieces covering
+    units of that colour (taken from ``by_colour``); pieces beyond them are spares of their colour."""
+    plate, assign, slots = plan["plate"], plan["assign"], plan["slots"]
+    keys: list[str] = []
+    spares: dict[str, int] = {}
+    for fid in sorted(slots):
+        colour = assign[fid]
+        take = by_colour[colour][:slots[fid]]
+        del by_colour[colour][:len(take)]
+        keys += take
+        spares[colour] = spares.get(colour, 0) + slots[fid] - len(take)
+    lead = keys[0]
+    iid, unit = lead.split(".")
+    item, oid = ctx["items"][iid], ctx["order"]["order_id"]
+    jid = job_id(oid, iid, unit, ctx["units"][lead]["attempt"])
+    for k in keys:
+        ctx["units"][k].update(status="queued", job=jid)
+    ctx.setdefault("plates", {})[jid] = {"item": iid, "units": keys, "pieces": plate["pieces"], "spares": spares}
+    colours = [assign.get(f, "") for f in range(1, max(slots) + 1)]
+    return EnqueueJob(
+        job_id=jid, order_id=oid, artifact_uri=plate["artifact_uri"], material=item["material"],
+        color=assign[min(slots)], colors=colours, footprint_mm=tuple(plate["footprint_mm"]),
+        est_grams=plate["est_grams"], est_minutes=plate["est_minutes"], due_by=ctx["order"].get("due_by"),
+        product_type=product_type(item["product"], item.get("sku", "")), whole_plate=True,
+        printer_model=plate.get("printer_model"), filament_count=plate.get("filament_count") or 1,
+        max_z_mm=plate.get("max_z_mm"), pieces=plate["pieces"], units=len(keys))
+
+
+def _mixed(ctx: dict, by_item: dict[str, list[str]]) -> list[EnqueueJob]:
+    """Catalog lines that may mix colours (M5): per SKU, rounds of a colour-mix plate when that is faster than
+    separate prints (plates.plan_mix); their units are taken out of ``by_item``, the rest are planned as usual."""
+    out: list[EnqueueJob] = []
+    groups: dict[str, list[str]] = {}
+    for iid in by_item:
+        item = ctx["items"][iid]
+        if item["product"] == "catalog" and item.get("mix") and (item.get("model") or {}).get("plates"):
+            groups.setdefault(item["sku"], []).append(iid)
+    for iids in groups.values():
+        plates = ctx["items"][iids[0]]["model"]["plates"]
+        if len({ctx["items"][i]["color"] for i in iids}) < 2 or not any(mix_slots(p) for p in plates):
+            continue
+        by_colour: dict[str, list[str]] = {}
+        for i in iids:
+            by_colour.setdefault(ctx["items"][i]["color"], []).extend(by_item[i])
+        plan = plan_mix({c: len(ks) for c, ks in by_colour.items()}, plates, ctx["items"][iids[0]].get("per_plate"))
+        if plan["choice"] != "mixed":
+            continue
+        for _ in range(plan["mixed"]["rounds"]):
+            out.append(_enqueue_mix(ctx, plan["mixed"], by_colour))
+        left = {k for ks in by_colour.values() for k in ks}
+        for i in iids:
+            by_item[i] = [k for k in by_item[i] if k in left]
+    return out
+
+
 def _jobs(ctx: dict, keys: list[str]) -> list[EnqueueJob]:
     """The jobs for these units: grouped onto prepared plates where the item has them, else one job per unit."""
-    out: list[EnqueueJob] = []
     by_item: dict[str, list[str]] = {}
     for k in keys:
         by_item.setdefault(k.split(".")[0], []).append(k)
+    out = _mixed(ctx, by_item)
     for iid, ks in by_item.items():
+        if not ks:
+            continue
         item = ctx["items"][iid]
         plates = (item.get("model") or {}).get("plates") or []
         if item["product"] != "catalog" or not plates:
@@ -297,8 +356,12 @@ def _spares(ctx: dict, jid: str) -> None:
     plate = (ctx.get("plates") or {}).get(jid)
     if not plate:
         return
-    spare = plate["pieces"] - len(plate["units"])
-    sku = ctx["items"][plate["item"]].get("sku", "")
+    item = ctx["items"][plate["item"]]
+    sku = item.get("sku", "")
+    own = (item.get("model") or {}).get("color") or item["color"]     # the product's own colour: its shelf
+    spares = plate.get("spares") or {item["color"]: plate["pieces"] - len(plate["units"])}
+    # only spares in the product's own colour go to its shelf (the shelf has no colours); others stay with the order
+    spare = sum(n for colour, n in spares.items() if colour == own)
     if spare > 0 and sku:
         ctx.setdefault("spares", {})[sku] = ctx.get("spares", {}).get(sku, 0) + spare
 

@@ -8,7 +8,7 @@ import PrintDialog from '@/components/catalog/PrintDialog.vue'
 import ProductCard from '@/components/catalog/ProductCard.vue'
 import { applyLocale } from '@/i18n'
 import { type CatalogProduct, isDraft, productFilter } from '@/lib/catalog'
-import { clampPerPlate, colourChoices, planUrl, type PrintPlan } from '@/lib/printPlan'
+import { clampPerPlate, colourChoices, demand, mixGain, mixPrinters, planUrl, type PrintPlan } from '@/lib/printPlan'
 import type { Printer } from '@/lib/types'
 
 import { type Call, json, on, serve, signedInAs } from './helpers'
@@ -49,11 +49,19 @@ function plan(quantity: number, perPlate: number | null): PrintPlan {
   }
 }
 
+let mixPlate = true
 function stack(): Call[] {
+  mixPlate = true
   return serve(
     on('GET', /\/catalog\/products\/CUBE\/plan/, (c) => {
       const q = new URL(c.url, 'https://x').searchParams
-      return json(200, plan(Number(q.get('quantity')), q.get('per_plate') ? Number(q.get('per_plate')) : null))
+      const p = plan(Number(q.get('quantity')), q.get('per_plate') ? Number(q.get('per_plate')) : null)
+      if (q.get('colors')) {
+        p.mix = { choice: mixPlate ? 'mixed' : 'separate', separate: { prints: 4, minutes: 160, grams: 72, spares: 0 },
+          mixed: mixPlate ? { prints: 1, minutes: 150, grams: 80, spares: 0, rounds: 1, pieces: 4, colours: { 1: 'blue', 2: 'red' } } : null,
+          plates: mixPlate ? [2] : [] }
+      }
+      return json(200, p)
     }),
     on('GET', '/api/v1/printers', () => json(200, { printers: [
       printer({ id: 'bambu-a1', ams_slots: 4, ams_filaments: ['PLA black', 'PLA red', 'PETG white', 'PLA blue'] }),
@@ -169,5 +177,82 @@ describe('the card’s next step', () => {
 
   it('ready: no next step', () => {
     expect(card(product()).find(`[data-testid=next-${SKU}]`).exists()).toBe(false)
+  })
+})
+
+describe('several colours (M5)', () => {
+  it('the pieces per colour, the printers that can mix them, and what mixing gains', () => {
+    expect(demand([{ colour: 'blue', qty: 2 }, { colour: 'red', qty: 1 }, { colour: 'blue', qty: 1 }, { colour: 'red', qty: 0 }]))
+      .toEqual({ blue: 3, red: 1 })
+    const a1 = printer({ ams_slots: 4, ams_filaments: ['PLA black', 'PLA red', 'PETG white', 'PLA blue'] })
+    const mini = printer({ id: 'mini', color: 'red' })
+    expect(mixPrinters('PLA', ['red', 'blue'], [a1, mini]).map((p) => p.id)).toEqual(['bambu-a1'])
+    expect(mixPrinters('PLA', ['red', 'white'], [a1, mini])).toEqual([])          // white is PETG there
+    expect(mixGain({ prints: 4, minutes: 160, grams: 72, spares: 0 }, { prints: 1, minutes: 150, grams: 80, spares: 0 }))
+      .toEqual({ minutes: 40, grams: 8 })
+    expect(planUrl('CUBE', 3, null, { blue: 2, red: 1 })).toBe('/api/v1/catalog/products/CUBE/plan?quantity=3&colors=blue%3A2%2Cred%3A1')
+  })
+
+  it('2 blue + 2 red mixed on the A1: one print, 40 min sooner, 8 g more; sent as two lines that may mix', async () => {
+    const calls = stack()
+    const w = await dialog()
+    await w.get('[data-testid=pd-qty]').setValue(2)
+    await w.get('[data-testid=pd-add-colour]').trigger('click')
+    await w.get('[data-testid=pd-color-1]').setValue('red')
+    await w.get('[data-testid=pd-qty-1]').setValue(2)
+    await settle()
+    expect(w.get('[data-testid=pd-summary]').text()).toContain('4 prints')            // apart until mixing is ticked
+    expect(w.get('[data-testid=pd-mix-section]').text()).toContain('On bambu-a1')
+    await w.get('[data-testid=pd-mix]').setValue(true)
+    await settle()
+    expect(w.get('[data-testid=pd-mix-why]').text()).toBe('Mixed is faster: one print instead of 4, about 40 m sooner, 8 g more filament.')
+    expect(w.get('[data-testid=pd-summary]').text()).toContain('one print · about 2 h 30 m · 80 g PLA')
+    expect(w.get('[data-testid=pd-ready]').text()).toBe('Each colour goes to a printer with it loaded.')
+    expect(w.get('[data-testid=pd-print]').text()).toBe('Queue 4')
+    await w.get('form').trigger('submit')
+    await flushPromises()
+    expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ items: [
+      { product: 'catalog', sku: SKU, quantity: 2, color: 'blue', mix: true },
+      { product: 'catalog', sku: SKU, quantity: 2, color: 'red', mix: true }], notes: 'Print' })
+    w.unmount()
+  })
+
+  it('no mix plate yet: the Bambu Studio steps with the waste-saving settings', async () => {
+    stack()
+    mixPlate = false
+    const w = await dialog()
+    await w.get('[data-testid=pd-add-colour]').trigger('click')
+    await w.get('[data-testid=pd-color-1]').setValue('red')
+    await w.get('[data-testid=pd-mix]').setValue(true)
+    await settle()
+    const steps = w.get('[data-testid=pd-mix-steps]').text()
+    expect(steps).toContain('Change filament')
+    expect(steps).toContain('By object')
+    expect(steps).toContain('named CUBE.gcode.3mf')
+    w.unmount()
+  })
+
+  it('a colour no filament box has: no mixing, each colour apart', async () => {
+    stack()
+    const w = await dialog()
+    await w.get('[data-testid=pd-add-colour]').trigger('click')
+    await w.get('[data-testid=pd-color-1]').setValue('yellow')                       // only on the mini's spool
+    await settle()
+    expect(w.find('[data-testid=pd-mix]').exists()).toBe(false)
+    expect(w.get('[data-testid=pd-mix-off]').text()).toContain('load them all in a printer’s filament box')
+    w.unmount()
+  })
+
+  it('in Hebrew', async () => {
+    applyLocale('he')
+    stack()
+    const w = await dialog()
+    await w.get('[data-testid=pd-add-colour]').trigger('click')
+    await w.get('[data-testid=pd-color-1]').setValue('red')
+    await w.get('[data-testid=pd-mix]').setValue(true)
+    await settle()
+    expect(w.get('[data-testid=pd-mix-section]').text()).toContain('ערבוב צבעים בהדפסה אחת')
+    expect(w.get('[data-testid=pd-mix-why]').text()).toContain('ערבוב מהיר יותר')
+    w.unmount()
   })
 })

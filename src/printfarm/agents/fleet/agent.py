@@ -132,11 +132,13 @@ class FleetAgent(Agent):
         cur = await conn.execute(
             "INSERT INTO fleet.jobs (job_id, order_id, correlationid, artifact_uri, material, color, footprint_w, "
             "footprint_d, est_grams, est_minutes, due_by, priority, product_type, whole_plate, printer_model, "
-            "filament_count, max_z_mm, status) "
-            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'queued') ON CONFLICT DO NOTHING",
+            "filament_count, max_z_mm, colors, status) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'queued') "
+            "ON CONFLICT DO NOTHING",
             (cmd.job_id, cmd.order_id, env.correlationid, cmd.artifact_uri, cmd.material, cmd.color,
              cmd.footprint_mm[0], cmd.footprint_mm[1], cmd.est_grams, cmd.est_minutes, cmd.due_by, cmd.priority,
-             cmd.product_type, cmd.whole_plate, cmd.printer_model, cmd.filament_count, cmd.max_z_mm),
+             cmd.product_type, cmd.whole_plate, cmd.printer_model, cmd.filament_count, cmd.max_z_mm,
+             Jsonb(list(cmd.colors))),
         )
         if cur.rowcount:
             await self.emit(conn, JobQueued(job_id=cmd.job_id, order_id=cmd.order_id), cause=env)
@@ -523,7 +525,9 @@ class FleetAgent(Agent):
                     conn,
                     StartPrint(printer_id=p["printer_id"], plate_id=plate_id,
                                artifact_uris=[by_id[j]["artifact_uri"] for j in job_ids],
-                               material=pick.material, color=pick.color),
+                               material=pick.material, color=pick.color,
+                               colors=next((list(by_id[j].get("colors") or []) for j in job_ids
+                                            if by_id[j].get("colors")), [])),
                     correlationid=plate_id,
                 )
                 self.log.info("plate %s -> %s: %d job(s) (%s)", plate_id, p["printer_id"], len(job_ids),

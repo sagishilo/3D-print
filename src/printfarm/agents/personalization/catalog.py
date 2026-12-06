@@ -54,6 +54,9 @@ class ThreeMfInfo:
     # (None when the copies are not alike or the slicer does not say). Unsliced templates: 1 / None.
     pieces: int = 1
     piece_footprint_mm: tuple[float, float] | None = None
+    # M5: the slicer filament id each piece on the plate is printed with (0: a piece in several colours); () when the
+    # file does not say. A plate of single-colour pieces in several filaments is a colour mix.
+    piece_filaments: tuple[int, ...] = ()
 
     def as_dict(self) -> dict:
         return {"sliced": self.sliced, "plates": self.plates, "objects": self.objects,
@@ -61,7 +64,8 @@ class ThreeMfInfo:
                 "est_minutes": self.est_minutes, "printer_model": self.printer_model, "filament": self.filament,
                 "warnings": list(self.warnings), "filaments": [list(f) for f in self.filaments],
                 "max_z_mm": self.max_z_mm, "design": self.design, "pieces": self.pieces,
-                "piece_footprint_mm": list(self.piece_footprint_mm) if self.piece_footprint_mm else None}
+                "piece_footprint_mm": list(self.piece_footprint_mm) if self.piece_footprint_mm else None,
+                "piece_filaments": list(self.piece_filaments)}
 
 
 def _xml(data: bytes, name: str) -> ET.Element:
@@ -234,6 +238,50 @@ def _slice_objects(data: bytes) -> list[str]:
             if (o.get("skipped") or "false").lower() != "true"]
 
 
+def _slice_object_ids(data: bytes) -> list[str]:
+    """The label ids (``identify_id``) of the objects plate 1 prints, in the order of slice_info.config."""
+    plate = _xml(data, "slice_info.config").find("plate")
+    return [o.get("identify_id") or "" for o in (plate.iter("object") if plate is not None else ())
+            if (o.get("skipped") or "false").lower() != "true"]
+
+
+_OBJ_START = re.compile(r"^;\s*start printing object, unique label id:\s*(\d+)")
+_OBJ_STOP = re.compile(r"^;\s*stop printing object")
+_TOOL = re.compile(r"^T(\d+)(?!\d)")
+
+
+def gcode_object_filaments(lines) -> dict[str, set[int]]:
+    """Which filaments (slicer ids, 1-based) each labelled object of a Bambu plate's G-code is printed with: the
+    tool (``T<n>``, filament n+1) in use between ``; start printing object, unique label id: N`` and its stop.
+    T255 / T1000 and up are the printer's own (unload, purge), not filaments."""
+    objs: dict[str, set[int]] = {}
+    tool: int | None = None
+    current: str | None = None
+    for raw in lines:
+        line = (raw.decode("utf-8", "replace") if isinstance(raw, bytes) else raw).strip()   # "    T0" in a block
+        if line.startswith("T"):
+            m = _TOOL.match(line)
+            if m and int(m.group(1)) < 64:
+                tool = int(m.group(1))
+                if current is not None:
+                    objs.setdefault(current, set()).add(tool + 1)
+        elif line.startswith(";"):
+            if m := _OBJ_START.match(line):
+                current = m.group(1)
+                if tool is not None:
+                    objs.setdefault(current, set()).add(tool + 1)
+            elif _OBJ_STOP.match(line):
+                current = None
+    return objs
+
+
+def piece_filaments(object_ids: list[str], objs: dict[str, set[int]]) -> tuple[int, ...]:
+    """Per piece (slice_info order): its one filament id, 0 when it uses several; () when the G-code does not say."""
+    if not object_ids or not all(objs.get(i) for i in object_ids):
+        return ()
+    return tuple(next(iter(objs[i])) if len(objs[i]) == 1 else 0 for i in object_ids)
+
+
 _MAX_Z = re.compile(rb"^;\s*max_z_height:\s*([0-9.]+)", re.M)
 
 
@@ -394,11 +442,20 @@ def inspect_3mf(data: bytes) -> ThreeMfInfo:
         if len(plates) > 1:
             warnings.append(f"{len(plates)} sliced plates: only one plate per file can be sent to a printer")
         pieces, piece_size = plate_pieces(objects_on_plate, object_boxes) if plates else (1, None)
+        per_piece: tuple[int, ...] = ()
+        if plates and len(filaments) == 1:
+            per_piece = (filaments[0][0],) * pieces
+        elif plates and len(filaments) > 1 and "Metadata/slice_info.config" in names:
+            ids = _slice_object_ids(z.read("Metadata/slice_info.config"))
+            with z.open(f"Metadata/plate_{plates[0]}.gcode") as g:
+                per_piece = piece_filaments(ids, gcode_object_filaments(g))
+            if len(per_piece) != pieces:
+                per_piece = ()
         return ThreeMfInfo(sliced=bool(plates), plates=len(plates),
                            objects=len(root.build) or len(objects_on_plate) or 1, footprint_mm=footprint,
                            est_grams=grams, est_minutes=minutes, printer_model=printer_model, filament=filament,
                            warnings=tuple(warnings), filaments=filaments, max_z_mm=max_z, design=_design(root_xml),
-                           pieces=pieces, piece_footprint_mm=piece_size)
+                           pieces=pieces, piece_footprint_mm=piece_size, piece_filaments=per_piece)
 
 
 # ---------------------------------------------------------------- batches

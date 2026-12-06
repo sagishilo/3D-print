@@ -63,4 +63,29 @@ test('one click on Print sends one piece, and the card follows it to a printer',
   const csrf = (await page.context().cookies()).find((c) => c.name === 'pf_csrf')?.value ?? ''
   await page.request.post('/api/v1/commands/orders.cancel', { headers: { 'X-CSRF-Token': csrf },
     data: { order_id: p!.print_job!.order_id, reason: 'e2e cleanup' } })
+
+  // M5: two colours. No simulated printer has a filament box (AMS), so the dialog offers no mixing: each colour prints
+  // apart, on the printer that has it loaded. The plan with colours compares (no mix plate: separate).
+  await page.getByTestId(`print-${SKU}`).click()
+  const two = page.getByTestId('print-dialog')
+  await two.getByTestId('pd-add-colour').click()
+  await expect(two.getByTestId('pd-colour-row-1')).toBeVisible()
+  await expect(two.getByTestId('pd-mix-off')).toContainText('load them all in a printer’s filament box')
+  await expect(two.getByTestId('pd-mix')).toHaveCount(0)
+  await expect(two.getByTestId('pd-ready')).toHaveText('Each colour goes to a printer with it loaded.')
+  await expect(two.getByTestId('pd-summary')).toContainText('2 prints')
+  await expect(two.getByTestId('pd-print')).toHaveText('Queue 2')
+  if (SHOTS) await two.screenshot({ path: `${SHOTS}/m5-colours-en.png` })
+  const colours = await (await page.request.get(`/api/v1/catalog/products/${SKU}/plan?colors=black:1,white:1`)).json()
+  expect([colours.mix.choice, colours.mix.mixed, colours.mix.separate.prints]).toEqual(['separate', null, 2])
+  await page.request.patch('/api/v1/auth/prefs', { headers: { 'X-CSRF-Token': csrf }, data: { lang: 'he' } })
+  await page.evaluate(() => localStorage.setItem('pf-lang', 'he'))
+  await page.reload()
+  await page.getByTestId(`print-${SKU}`).click()
+  await page.getByTestId('print-dialog').getByTestId('pd-add-colour').click()
+  await expect(page.getByTestId('pd-mix-off')).toContainText('קופסת הפילמנט')
+  await expect(page.getByTestId('pd-summary')).toContainText('2 הדפסות')
+  if (SHOTS) await page.getByTestId('print-dialog').screenshot({ path: `${SHOTS}/m5-colours-he.png` })
+  await page.request.patch('/api/v1/auth/prefs', { headers: { 'X-CSRF-Token': csrf }, data: { lang: 'en' } })
+  await page.evaluate(() => localStorage.setItem('pf-lang', 'en'))
 })

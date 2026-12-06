@@ -347,7 +347,7 @@ class BambuMqttAdapter(PrinterAdapter):
         AMS, or when the file does not list its filaments (the printer then uses its own default)."""
         if not self.cfg.use_ams or not plate.filaments:
             return ""
-        return ams_mapping(plate.filaments, trays_from_report(self.raw), want=plate.color)
+        return ams_mapping(plate.filaments, trays_from_report(self.raw), want=plate.color, wants=plate.colors)
 
     async def start_plate(self, plate: PlateFile) -> None:
         mapping = self.ams_mapping(plate)     # raises AmsError (the plate fails with its reason) before anything moves
