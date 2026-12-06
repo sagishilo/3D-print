@@ -1,9 +1,10 @@
 <script setup lang="ts">
 // Simple mode's view of the system: one line that says whether everything runs, and in plain words what does not.
-// The technical panels (agents, NATS, dead letters, automation settings) are in Expert mode.
+// The technical panels are in Expert mode.
 import { computed } from 'vue'
 
 import Icon from '@/components/ui/Icon.vue'
+import { plainService } from '@/lib/fleet'
 import { useSystem } from '@/stores/system'
 
 const system = useSystem()
@@ -15,7 +16,7 @@ const problems = computed(() => {
   if (o && !o.nats.ok) out.push('The message system does not answer: printers and orders do not update.')
   if (o && !o.go2rtc.ok) out.push('The camera relay does not answer: camera tiles stay dark.')
   for (const a of system.coreAgents.filter((x) => x.status !== 'healthy'))
-    out.push(`${a.label} is ${a.status === 'late' ? 'slow to answer' : 'not running'}.`)
+    out.push(`${plainService(a.name, a.label)}: ${a.status === 'late' ? 'slow to answer' : 'not running'}.`)
   if (system.dlqTotal) out.push(`${system.dlqTotal} message${system.dlqTotal === 1 ? '' : 's'} could not be handled and wait for a technical check.`)
   return out
 })
@@ -30,9 +31,9 @@ const problems = computed(() => {
     <ul v-if="problems.length">
       <li v-for="p in problems" :key="p">{{ p }}</li>
     </ul>
-    <p v-else class="muted">All services and agents answer. Printers, orders and stock update on their own.</p>
+    <p v-else class="muted">Every part of the farm answers. Printers, orders and stock update on their own.</p>
     <p class="muted small">
-      Technical details (agents, NATS, dead letters, automation settings) are in <b>Expert</b> mode: your name in the top bar ▸ Mode.
+      Technical details are in <b>Expert</b> mode: your name in the top bar ▸ Mode.
       If something stays red, ask the person who runs the system.
     </p>
   </section>

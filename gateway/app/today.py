@@ -74,7 +74,7 @@ def _age(at, now: datetime) -> float:
 def beds(printers: list[dict]) -> list[Item]:
     """A printer that finished and waits for its bed to be cleared cannot start the next plate."""
     return [Item(id=f"bed:{p['printer_id']}", kind="bed", priority="now", title=f"Clear the bed of {p['printer_id']}",
-                 why="The print is done; the next plate waits until someone takes it off and confirms.",
+                 why="The print is done; the next print waits until someone takes it off and confirms.",
                  action=command("printers.clear_bed", {"printer_id": p["printer_id"]}, "Bed cleared",
                                 f"Is the bed of {p['printer_id']} empty and clean?"))
             for p in printers if p.get("online") and not p.get("busy") and not p.get("bed_clear")]
@@ -118,7 +118,7 @@ def orders(cards: list[dict], now: datetime) -> list[Item]:
                                            f"Confirm order {oid} of {who}?")))
         elif state == "QC" and o.get("qc") != "passed":
             out.append(Item(id=f"qc:{oid}", kind="qc", priority="today", niche=niche, age_s=since,
-                            title=f"Check the quality of {oid}", why=f"{who}: every unit is printed and waits for its check.",
+                            title=f"Check the quality of {oid}", why=f"{who}: every piece is printed and waits for its check.",
                             action=link(f"/orders?order={oid}", "Check")))
         elif state == "QC":
             out.append(Item(id=f"ship:{oid}", kind="ship", priority="today", niche=niche, age_s=since,
@@ -172,7 +172,7 @@ def stock_alerts(alerts: list[dict], now: datetime) -> list[Item]:
         out.append(Item(id=f"alert:{a['alert_id']}", kind=a["kind"], priority=pr, age_s=_age(a.get("opened_at"), now),
                         title=a["message"].split(":")[0] if a["kind"] == "low_item" else a["message"],
                         why=a["message"] if a["kind"] == "low_item" else
-                        {"spool_short": "A scheduled plate would run out of filament.", "spool_empty": "Replace the spool.",
+                        {"spool_short": "A planned print would run out of filament.", "spool_empty": "Replace the spool.",
                          "low_stock": "Below the minimum: reorder."}.get(a["kind"], ""),
                         action=link("/filament?tab=items" if a["kind"] == "low_item" else "/filament", "Open")))
     return out
@@ -225,7 +225,7 @@ def maintenance(tasks: list[dict]) -> list[Item]:
             continue
         pid = t["printer_id"]
         pr = "now" if t["blocks"] else "today" if t["state"] == "overdue" else "week"
-        why = (f"Overdue by {t['left']}: {pid} gets no new plates until it is done." if t["blocks"] else
+        why = (f"Overdue by {t['left']}: {pid} gets no new prints until it is done." if t["blocks"] else
                f"Overdue by {t['left']}." if t["state"] == "overdue" else f"Due soon: {t['left']} left.")
         out.append(Item(id=f"maint:{pid}:{t['task_id']}", kind="maintenance", priority=pr,
                         title=f"{t['label']} on {pid}", why=why,
@@ -247,7 +247,7 @@ def spool_changes(unplaced: list[dict]) -> list[Item]:
     """Jobs wait for a filament no printer has loaded (W2-C schedule forecast)."""
     return [Item(id=f"spool:{u['material']}:{u['color']}", kind="spool", priority="today", count=len(u["jobs"]),
                  title=f"Load {u['material']} {u['color']} on a printer",
-                 why=f"{len(u['jobs'])} job{'s' if len(u['jobs']) != 1 else ''} ({u['minutes'] / 60:.1f} h of printing) "
+                 why=f"{len(u['jobs'])} piece{'s' if len(u['jobs']) != 1 else ''} ({u['minutes'] / 60:.1f} h of printing) "
                      "wait for it: no printer has it loaded.",
                  action=link("/schedule", "Schedule"))
             for u in unplaced]

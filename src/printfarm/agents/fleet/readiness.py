@@ -18,13 +18,13 @@ from printfarm.hardware import sliced_for
 
 # Why a printer takes no new plate right now (gateway/app/schedule.py why_not, plus "busy"), as a person reads it.
 AVAILABILITY = {
-    "offline": "it is offline: switch it on and check its connection",
+    "offline": "it is not connected: switch it on and check its connection",
     "bed": "its bed is not cleared: clear the bed and press Bed cleared",
     "stack": "its plate stack is empty: refill it",
-    "calibrating": "it is calibrating",
+    "calibrating": "it is running a printer check",
     "maintenance": "overdue maintenance blocks it",
-    "busy": "it is printing: it starts after the current plate",
-    "cloud": "it is in Bambu App mode: switch it back to Farm (LAN) in Printer Fleet",
+    "busy": "it is printing: it starts after the current print",
+    "cloud": "it is in Bambu App mode: switch it back to Farm (LAN) in Settings > Printers",
 }
 
 

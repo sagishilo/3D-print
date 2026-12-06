@@ -44,6 +44,9 @@ describe('catalog helpers', () => {
   it('formats demand, time, batches and shortages like the design', () => {
     expect(minutes(190)).toBe('3 h 10 m')
     expect(minutes(42)).toBe('42 m')
+    document.documentElement.lang = 'he'                       // times follow the page's language
+    expect(minutes(190)).toBe('3 שע׳ 10 דק׳')
+    document.documentElement.lang = 'en'
     expect(trendLabel({ trend_pct: 64, sold_7d: 64 })).toBe('+64%')
     expect(trendLabel({ trend_pct: -6.2, sold_7d: 14 })).toBe('−6%')
     expect(trendLabel({ trend_pct: null, sold_7d: 3 })).toBe('new')

@@ -172,5 +172,16 @@
  "Waiting": "ממתין",
  "Sent": "נשלח",
  "Failed": "נכשל",
- "Skipped": "דולג"
+ "Skipped": "דולג",
+ "a request · confirm it to start": "פנייה · אשרו כדי להתחיל",
+ "confirmed · waiting to be made": "אושרה · מחכה להכנה",
+ "a file could not be made: item {0}": "לא הצלחנו להכין קובץ: פריט {0}",
+ "files ready {0}/{1}": "קבצים מוכנים {0}/{1}",
+ " · ready for the printers": " · מוכנה למדפסות",
+ "· ready for the printers": "· מוכנה למדפסות",
+ " · being made": " · בהכנה",
+ "· being made": "· בהכנה",
+ "{0} piece(s) waiting for a printer": "{0} חלקים מחכים למדפסת",
+ "printed {0}/{1} pieces": "הודפסו {0}/{1} חלקים",
+ "waiting for a quality check": "מחכה לבדיקת איכות"
 }

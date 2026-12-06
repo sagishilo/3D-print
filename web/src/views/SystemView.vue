@@ -22,6 +22,7 @@ import { count, duration } from '@/lib/format'
 import { useAuth } from '@/stores/auth'
 import { usePrefs } from '@/stores/prefs'
 import { useSystem } from '@/stores/system'
+import { t as tr } from '@/i18n'
 
 type TabId = 'overview' | 'agents' | 'nats' | 'dlq' | 'config' | 'audit'
 const TAB_IDS: TabId[] = ['overview', 'agents', 'nats', 'dlq', 'config', 'audit']
@@ -112,7 +113,7 @@ const kpis = computed(() => {
 <template>
   <div class="page-head">
     <div>
-      <h1>System &amp; Agents</h1>
+      <h1>{{ prefs.expert ? 'System & Agents' : tr('nav.system') }}</h1>
       <p v-if="prefs.expert">Agent health, NATS JetStream, dead-letter queue and automation config</p>
       <p v-else>Is everything running · printers · backups</p>
     </div>

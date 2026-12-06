@@ -247,7 +247,7 @@ async function submit() {
     })
     const lines = bomRows.value.filter((r) => r.item_id && Number(r.qty) > 0).map((r) => ({ item_id: r.item_id, qty: Number(r.qty) }))
     if (JSON.stringify(lines) !== bomBefore) await stock.setBom(form.sku, lines)
-    toasts.info(p ? `${form.sku} saved` : `${form.sku} imported`, 'The personalization agent checks the file and confirms on the live feed.')
+    toasts.info(p ? `${form.sku} saved` : `${form.sku} imported`, 'The farm checks the file; the product updates by itself.')
     catalog.reloadSoon()
     emit('close')
   } catch (err) {

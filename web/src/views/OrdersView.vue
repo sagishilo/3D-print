@@ -60,10 +60,10 @@ const kpis = computed(() => {
   const delta = s?.lead_to_ship_days != null && s.lead_to_ship_days_prev != null ? s.lead_to_ship_days - s.lead_to_ship_days_prev : null
   return [
     { label: 'Open orders', value: String(open.value.length), sub: `${dueToday} due today`, tone: dueToday ? ('warn' as const) : ('idle' as const) },
-    { label: 'In print', value: String(open.value.filter((c) => c.state === 'PRINTING').length), sub: `${printing} plate${printing === 1 ? '' : 's'} active` },
-    { label: 'QC fails · 7 d', value: String(s?.qc_failed_units_7d ?? '—'), sub: qcPct ? `${qcPct}% of units` : 'no checks yet' },
+    { label: 'Printing now', value: String(open.value.filter((c) => c.state === 'PRINTING').length), sub: `${printing} print${printing === 1 ? '' : 's'} running` },
+    { label: 'Failed checks · 7 d', value: String(s?.qc_failed_units_7d ?? '—'), sub: qcPct ? `${qcPct}% of pieces` : 'no checks yet' },
     {
-      label: 'Lead → ship',
+      label: 'Order to shipped',
       value: s?.lead_to_ship_days != null ? `${s.lead_to_ship_days} d` : '—',
       sub: delta != null ? `${delta <= 0 ? '−' : '+'}${Math.abs(delta).toFixed(1)} d vs last month` : 'last 30 days',
       tone: delta == null ? ('idle' as const) : delta <= 0 ? ('ok' as const) : ('warn' as const),
@@ -165,7 +165,7 @@ const plates = computed(() =>
     </div>
   </div>
 
-  <p class="auto" data-tour="auto-advance">
+  <p v-if="prefs.expert" class="auto" data-tour="auto-advance">
     Auto-advance:
     <RouterLink v-for="s in autoSwitches" :key="s.key" :to="{ path: '/system', query: { tab: 'config' } }" class="chip" :class="{ accent: s.value }">
       {{ s.label }} · {{ s.value ? 'on' : 'off' }}
@@ -205,7 +205,7 @@ const plates = computed(() =>
 
   <div class="grid-2">
     <section class="panel" data-testid="nameplates">
-      <div class="panel-head"><h2>Nameplate generation</h2><span class="panel-note">Personalization agent · OpenSCAD</span></div>
+      <div class="panel-head"><h2>Nameplate generation</h2><span v-if="prefs.expert" class="panel-note">Personalization agent · OpenSCAD</span><span v-else class="panel-note">Name signs being prepared</span></div>
       <div class="table-wrap">
         <table class="data compact">
           <thead><tr><th>Order</th><th>Customer</th><th>Text</th><th>Status</th><th /></tr></thead>
@@ -226,10 +226,11 @@ const plates = computed(() =>
     </section>
 
     <section class="panel" data-testid="plates">
-      <div class="panel-head"><h2>Auto-assigned build plates</h2><span class="panel-note">Fleet Manager packs units by material and color</span></div>
+      <div v-if="prefs.expert" class="panel-head"><h2>Auto-assigned build plates</h2><span class="panel-note">Fleet Manager packs units by material and color</span></div>
+      <div v-else class="panel-head"><h2>What prints where</h2><span class="panel-note">The farm puts pieces of the same material and colour in one print</span></div>
       <div class="table-wrap">
         <table class="data compact">
-          <thead><tr><th>Plate</th><th>Printer</th><th>Contents</th><th>Filament</th><th>Progress</th></tr></thead>
+          <thead><tr><th>{{ prefs.expert ? 'Plate' : 'Print' }}</th><th>Printer</th><th>Contents</th><th>Filament</th><th>Progress</th></tr></thead>
           <tbody>
             <tr v-for="p in plates" :key="p.plate_id">
               <td class="mono">{{ p.plate_id.replace(/^plate-/, 'P-').slice(0, 10) }}</td>
@@ -240,7 +241,7 @@ const plates = computed(() =>
             </tr>
           </tbody>
         </table>
-        <p v-if="!plates.length" class="empty">No plate scheduled or printing.</p>
+        <p v-if="!plates.length" class="empty">Nothing is planned or printing.</p>
       </div>
     </section>
   </div>

@@ -49,12 +49,12 @@ def test_the_route_of_a_notification():
 
 
 def test_the_message_in_hebrew_or_english():
-    n = note(title="Maintenance overdue on p1: Lube", body="The printer gets no new plates until it is done.")
+    n = note(title="Maintenance overdue on p1: Lube", body="The printer gets no new prints until it is done.")
     he = channels.text(n, lang="he", dashboard_url="https://printfarm.local/")
-    assert he == ("⚠️ תחזוקה שעבר זמנה ב-p1: Lube\nהמדפסת לא מקבלת פלטות חדשות עד שזה נעשה.\n"
+    assert he == ("⚠️ תחזוקה שעבר זמנה ב-p1: Lube\nהמדפסת לא מקבלת הדפסות חדשות עד שזה נעשה.\n"
                   "https://printfarm.local/fleet?printer=p1")
     en = channels.text(n, lang="en", dashboard_url="")
-    assert en == "⚠️ Maintenance overdue on p1: Lube\nThe printer gets no new plates until it is done."
+    assert en == "⚠️ Maintenance overdue on p1: Lube\nThe printer gets no new prints until it is done."
     assert to_hebrew("Something nobody wrote") == "Something nobody wrote"
     assert to_hebrew("3 store orders wait for you") == "3 הזמנות מהחנות ממתינות לכם"
 

@@ -63,7 +63,7 @@ describe('social helpers', () => {
   it('explains what the agent can do right now', () => {
     expect(modelLine(stats())).toBe('Triage claude-haiku-5-5 · drafts claude-opus-5-5')
     expect(modelLine(stats({ agent: { online: true, llm: 'none', embedder: null, at: null } }))).toMatch(/ANTHROPIC_API_KEY/)
-    expect(modelLine(stats({ agent: { online: false, llm: null, embedder: null, at: null } }))).toBe('Social agent offline')
+    expect(modelLine(stats({ agent: { online: false, llm: null, embedder: null, at: null } }))).toBe('Social listening is not running')
   })
 
   it('accuracy, ordering, reply text, rescoring and tones', () => {

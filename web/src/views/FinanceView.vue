@@ -13,6 +13,7 @@ import DownloadMenu from '@/components/ui/DownloadMenu.vue'
 import NicheFilterBar from '@/components/ui/NicheFilterBar.vue'
 import Icon from '@/components/ui/Icon.vue'
 import KpiCard from '@/components/ui/KpiCard.vue'
+import MoreMenu from '@/components/ui/MoreMenu.vue'
 import StatusPill from '@/components/ui/StatusPill.vue'
 import TabBar from '@/components/ui/TabBar.vue'
 import { errorText } from '@/lib/api'
@@ -22,6 +23,10 @@ import { CHANNELS } from '@/lib/orders'
 import { useFinance } from '@/stores/finance'
 import { useToasts } from '@/stores/toasts'
 import { vCan } from '@/directives/can'
+import { t as tr } from '@/i18n'
+import { usePrefs } from '@/stores/prefs'
+
+const prefs = usePrefs()
 
 const route = useRoute()
 const router = useRouter()
@@ -140,15 +145,18 @@ const PLACEHOLDER_LABEL: Record<string, string> = {
 <template>
   <div class="page-head">
     <div>
-      <h1>Finance &amp; Accounting</h1>
-      <p>Income from recorded payments · expenses from POs, print jobs and manual entries</p>
+      <h1>{{ tr('nav.finance') }}</h1>
+      <p v-if="prefs.expert">Income from recorded payments · expenses from POs, print jobs and manual entries</p>
+      <p v-else>{{ tr('pages.financeSub') }}</p>
     </div>
     <div class="actions">
-      <a class="btn" :href="exportUrl(tab === 'expenses' ? 'expenses' : 'income', finance.period, finance.month)" download data-testid="export-csv">
-        <Icon name="download" :size="14" />Export CSV
-      </a>
-      <button v-can="'operator'" type="button" class="btn" data-testid="record-payment" @click="money = { mode: 'payment' }"><Icon name="plus" :size="14" />Record payment</button>
-      <button v-can="'operator'" type="button" class="btn btn-primary" data-testid="add-expense" @click="money = { mode: 'expense' }"><Icon name="plus" :size="14" />Add expense</button>
+      <MoreMenu testid="finance-more">
+        <a class="btn" :href="exportUrl(tab === 'expenses' ? 'expenses' : 'income', finance.period, finance.month)" download data-testid="export-csv">
+          <Icon name="download" :size="14" />Export CSV
+        </a>
+      </MoreMenu>
+      <button v-can="'operator'" type="button" class="btn" data-testid="add-expense" @click="money = { mode: 'expense' }"><Icon name="plus" :size="14" />Add expense</button>
+      <button v-can="'operator'" type="button" class="btn btn-primary" data-testid="record-payment" @click="money = { mode: 'payment' }"><Icon name="plus" :size="14" />Record payment</button>
     </div>
   </div>
 

@@ -1,5 +1,6 @@
 // Instant Catalog logic without UI: types of the gateway's catalog API (gateway/app/catalog.py), the batch the
 // operator is building, and formatters for cards and the batch bar.
+import { hoursMinutes } from './format'
 
 export interface CatalogProduct {
   sku: string
@@ -218,10 +219,7 @@ export const CATEGORY_LABEL: Record<string, string> = {
 /** Print time from minutes: "3 h 10 m", "42 m". */
 export function minutes(m: number | null | undefined): string {
   if (m == null || !Number.isFinite(m)) return '—'
-  const total = Math.max(0, Math.round(m))
-  const h = Math.floor(total / 60)
-  const rest = total % 60
-  return h ? `${h} h ${String(rest).padStart(2, '0')} m` : `${rest} m`
+  return hoursMinutes(Math.max(0, Math.round(m)))
 }
 
 /** "+64%", "−6%", "new" (sold this week, nothing the week before), "" (no sales at all). */

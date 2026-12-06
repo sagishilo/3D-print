@@ -53,7 +53,7 @@ test('one click on Print sends one piece, and the card follows it to a printer',
   await pd.getByTestId('pd-print').click()
   await expect(pd).toHaveCount(0)
   await expect(page.getByText(new RegExp(`${SKU}: (sent to print|queued)`)).first()).toBeVisible({ timeout: 15_000 })
-  await expect(status).toContainText(/Queued|Sending to|Printing on/, { timeout: 30_000 })
+  await expect(status).toContainText(/Waiting:|Sending to|Printing on/, { timeout: 30_000 })
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/print-now.png`, fullPage: true })
 
   // the job really exists: the products API says where it is
@@ -74,7 +74,7 @@ test('one click on Print sends one piece, and the card follows it to a printer',
   await expect(two.getByTestId('pd-mix')).toHaveCount(0)
   await expect(two.getByTestId('pd-ready')).toHaveText('Each colour goes to a printer with it loaded.')
   await expect(two.getByTestId('pd-summary')).toContainText('2 prints')
-  await expect(two.getByTestId('pd-print')).toHaveText('Queue 2')
+  await expect(two.getByTestId('pd-print')).toHaveText('Add 2 to the waiting list')
   if (SHOTS) await two.screenshot({ path: `${SHOTS}/m5-colours-en.png` })
   const colours = await (await page.request.get(`/api/v1/catalog/products/${SKU}/plan?colors=black:1,white:1`)).json()
   expect([colours.mix.choice, colours.mix.mixed, colours.mix.separate.prints]).toEqual(['separate', null, 2])

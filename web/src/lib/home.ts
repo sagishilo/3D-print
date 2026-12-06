@@ -17,7 +17,7 @@ export interface PrinterCard {
   colors: { material: string; color: string }[]
 }
 
-const TONE: Record<CardState, CardTone> = {
+export const CARD_TONE: Record<CardState, CardTone> = {
   printing: 'ok', heating: 'warn', paused: 'warn', clear: 'accent', ready: 'ok', failed: 'danger', offline: 'danger',
   app: 'idle', calibrating: 'accent',
 }
@@ -41,7 +41,7 @@ export function printerCard(p: Printer, now: number = Date.now()): PrinterCard {
   const remaining = s?.remaining_s ?? null
   return {
     state,
-    tone: TONE[state],
+    tone: CARD_TONE[state],
     action,
     progress: running ? Math.round((s?.progress ?? 0) * 100) : null,
     doneAt: running && state !== 'paused' && remaining != null && remaining > 0 ? new Date(now + remaining * 1000) : null,

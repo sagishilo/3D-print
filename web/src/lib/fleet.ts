@@ -95,8 +95,16 @@ export function severityOf(kind: string, data: Record<string, unknown>): Severit
 
 export const SEVERITY_RANK: Record<Severity, number> = { info: 0, warning: 1, critical: 2 }
 
-/** "/agents/telemetry" -> "Telemetry" */
+/** Each part of the farm in plain words (Simple mode's System health, the event log's Source). */
+export const PLAIN_SERVICE: Record<string, string> = {
+  telemetry: 'Printer connections', fleet: 'Print planning', coordinator: 'Orders', personalization: 'Product files',
+  inventory: 'Stock', finance: 'Money', social: 'Social listening', trend: 'Trends', integrations: 'Connections',
+  gateway: 'Dashboard',
+}
+export const plainService = (name: string, label = name): string => PLAIN_SERVICE[name] ?? label
+
+/** "/agents/telemetry" -> "Printer connections" */
 export function sourceLabel(source: string | null | undefined): string {
   const name = (source ?? '').split('/').filter(Boolean).pop() ?? ''
-  return { telemetry: 'Telemetry', fleet: 'Fleet Manager', gateway: 'Dashboard', coordinator: 'Coordinator' }[name] ?? (name || '—')
+  return PLAIN_SERVICE[name] ?? (name || '—')
 }

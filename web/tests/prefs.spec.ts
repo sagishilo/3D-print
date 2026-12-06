@@ -88,7 +88,7 @@ describe('Simple mode', () => {
     let w = mount(SimpleHealth)
     expect(w.text()).toContain('2 things need attention')
     expect(w.text()).toContain('The camera relay does not answer')
-    expect(w.text()).toContain('Telemetry is not running')
+    expect(w.text()).toContain('Printer connections: not running')
     system.overview = { postgres: { ok: true }, nats: { ok: true }, go2rtc: { ok: true } } as never
     system.agents = [{ name: 'telemetry', label: 'Telemetry', status: 'healthy', tier: 'core' } as never]
     w = mount(SimpleHealth)

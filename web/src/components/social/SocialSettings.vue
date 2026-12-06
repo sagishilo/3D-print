@@ -39,7 +39,7 @@ async function save(key: string) {
   try {
     await social.setSetting(key, value)
     delete draft[key]
-    toasts.ok(`${s.label}: ${value}`, 'Saved and audited. The social agent applies it within about 5 s.')
+    toasts.ok(`${s.label}: ${value}`, 'Saved and logged. It applies within about 5 s.')
   } catch (err) {
     toasts.error('Not saved', errorText(err))
   }

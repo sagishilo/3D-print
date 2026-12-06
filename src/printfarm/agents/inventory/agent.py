@@ -219,7 +219,7 @@ class InventoryAgent(Agent):
                     conn, cause, kind="spool_short", severity="warning", subject=r["plate_id"], material=key[0],
                     color=key[1], printer_id=printer_id, plate_id=r["plate_id"], needed_grams=chk.needed_grams,
                     available_grams=chk.available_grams,
-                    message=f"{printer_id}: plate {r['plate_id']} needs ~{chk.needed_grams:.0f} g {key[0]} {key[1]}, "
+                    message=f"{printer_id}: print {r['plate_id']} needs ~{chk.needed_grams:.0f} g {key[0]} {key[1]}, "
                             f"the loaded spools have {chk.available_grams:.0f} g left for it: load another spool")
             else:
                 await self._resolve(conn, cause, kind="spool_short", subject=r["plate_id"])

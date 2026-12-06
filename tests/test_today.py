@@ -57,9 +57,9 @@ def test_orders_to_confirm_check_ship_and_unstick():
         {"order_id": "o1", "state": "LEAD", "customer_name": "Noa", "stage_since": ago(3), "niche": "gifts"},
         {"order_id": "o2", "state": "QC", "qc": None, "customer_name": "Dan", "stage_since": ago(1)},
         {"order_id": "o3", "state": "QC", "qc": "passed", "customer_name": "Gal", "stage_since": ago(1)},
-        {"order_id": "o4", "state": "SCHEDULING", "stuck": True, "status": "2 unit(s) waiting for a plate",
+        {"order_id": "o4", "state": "SCHEDULING", "stuck": True, "status": "2 piece(s) waiting for a printer",
          "customer_name": "Lior", "stage_since": ago(5)},
-        {"order_id": "o5", "state": "NEEDS_ATTENTION", "status": "model failed: item 1", "customer_name": "Ori",
+        {"order_id": "o5", "state": "NEEDS_ATTENTION", "status": "a file could not be made: item 1", "customer_name": "Ori",
          "stage_since": ago(1)},
         {"order_id": "o6", "state": "PRINTING", "customer_name": "Yael", "stage_since": ago(9)},     # printers drive it
     ]
@@ -68,7 +68,7 @@ def test_orders_to_confirm_check_ship_and_unstick():
     assert items["lead:o1"].action["name"] == "orders.advance" and items["lead:o1"].action["body"]["to_state"] == "RECEIVED"
     assert items["attention:o5"].priority == "now" and items["qc:o2"].action == {"type": "link", "to": "/orders?order=o2",
                                                                                  "label": "Check"}
-    assert items["stuck:o4"].why.startswith("2 unit(s) waiting")
+    assert items["stuck:o4"].why.startswith("2 piece(s) waiting")
 
 
 def test_stock_drying_and_restock():

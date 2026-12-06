@@ -444,7 +444,7 @@ def _qc(state: State, ctx: dict, msg: RecordQc) -> Decision:
     for k in units:
         ctx["units"][k]["status"] = "failed"
     if ctx["qc"]["rounds"] >= MAX_QC_ROUNDS:
-        d = _attention(state, ctx, f"failed QC {ctx['qc']['rounds']} times: {msg.reason or 'no reason given'}")
+        d = _attention(state, ctx, f"failed the quality check {ctx['qc']['rounds']} times: {msg.reason or 'no reason given'}")
         d.outgoing.insert(0, record)
         return d
     for k in units:

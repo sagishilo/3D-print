@@ -8,10 +8,11 @@ from __future__ import annotations
 
 import re
 
-NO_ANSWER = ("no answer on 8883: the printer may still be in Bambu App (Cloud) mode (turn LAN Only Mode ON on its "
+NO_ANSWER = ("the printer did not answer: it may still be in Bambu App (Cloud) mode (turn LAN Only Mode ON on its "
              "screen), switched off, asleep, or at another IP address")
 CODE_REFUSED = ("the printer refused the access code: Bambu shows a new one when LAN Only Mode is switched. Type the "
                 "code on its screen in Settings > Printers > Address & access code")
+NOT_CONNECTING = "the printer did not connect: restart it, then check its address and access code in Settings > Printers"
 CERT_CHANGED = ("another certificate answered at this address: the printer was reset or replaced, or another device has "
                 "its IP. Next to the printer, check it again in Settings > Printers > Address & access code")
 
@@ -51,4 +52,4 @@ def link_hint(stage: str, error: str) -> str:
         return CODE_REFUSED
     if (stage.startswith("connecting") or not stage) and _NO_ANSWER.search(e):
         return NO_ANSWER
-    return f"cannot connect while {stage or 'connecting'}: {error[:120]}"
+    return NOT_CONNECTING  # the stage and the error itself travel in PrinterLinkProblem, for Expert mode

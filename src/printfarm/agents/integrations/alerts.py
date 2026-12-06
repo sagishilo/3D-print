@@ -41,7 +41,7 @@ def for_event(kind: str, d: dict, today: date) -> Note | None:
                         "/today", f"suspect:{d.get('failure_id')}")
         case "fleet.maintenance.due" if d.get("overdue"):
             return Note("maintenance", "warning", f"Maintenance overdue on {d.get('printer_id')}: {d.get('label')}",
-                        "The printer gets no new plates until it is done." if d.get("blocks") else
+                        "The printer gets no new prints until it is done." if d.get("blocks") else
                         "Mark it done on the printer's Maintenance tab when it is done.",
                         f"/fleet?printer={d.get('printer_id')}", f"maint:{d.get('printer_id')}:{d.get('task_id')}:{today.isoformat()}")
         case "fleet.plate_stack.empty":
@@ -50,13 +50,13 @@ def for_event(kind: str, d: dict, today: date) -> Note | None:
                         f"/fleet?printer={d.get('printer_id')}", f"stack:{d.get('printer_id')}:{today.isoformat()}")
         case "fleet.plate.finished" if d.get("succeeded") is False:
             return Note("print_failed", "warning", f"A print failed on {d.get('printer_id')}",
-                        f"Plate {d.get('plate_id')} ({d.get('material')} {d.get('color')}) did not finish; its units are "
+                        f"Print {d.get('plate_id')} ({d.get('material')} {d.get('color')}) did not finish; its pieces are "
                         "printed again.", "/live", f"plate_failed:{d.get('plate_id')}")
         case "order.order.needs_attention":
             return Note("order_attention", "warning", f"Order {d.get('order_id')} needs attention", str(d.get("reason") or ""),
                         f"/orders?order={d.get('order_id')}", f"attention:{d.get('order_id')}:{today.isoformat()}")
         case "inventory.alert.raised" if d.get("severity") in ("warning", "critical") and d.get("alert_kind") == "spool_short":
-            return Note("stock", "warning", "A plate will run out of filament", str(d.get("message") or ""), "/filament",
+            return Note("stock", "warning", "A print will run out of filament", str(d.get("message") or ""), "/filament",
                         f"alert:{d.get('alert_id')}")
         case "integrations.sync.finished" if not d.get("ok") and d.get("failures") == 3:
             return Note("integration", "warning", f"Connector {d.get('connector_id')} keeps failing",

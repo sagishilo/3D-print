@@ -11,6 +11,7 @@ import Icon from '@/components/ui/Icon.vue'
 import { vCan } from '@/directives/can'
 import { demandLabel, type NicheScore, type Scorecard, type Suggestion } from '@/lib/analytics'
 import { api, command, errorText } from '@/lib/api'
+import { t as tr } from '@/i18n'
 import { ago, shekels } from '@/lib/format'
 import { nicheColor } from '@/lib/niches'
 import { useConfirm } from '@/stores/confirm'
@@ -81,7 +82,7 @@ defineExpose({ load })
 <template>
   <div class="page-head">
     <div>
-      <h1>Niche scorecard</h1>
+      <h1>{{ tr('nav.scorecard') }}</h1>
       <p>Each niche side by side · the last {{ days }} days against the {{ days }} before · from the nightly analytics{{ card?.rolled_at ? ` (updated ${ago(new Date(card.rolled_at).getTime(), Date.now())} ago)` : '' }}</p>
     </div>
     <div class="head-actions">

@@ -32,7 +32,7 @@ async function run(label: string, fn: () => Promise<unknown>) {
   error.value = ''
   try {
     await fn()
-    toasts.info(label, 'The inventory agent books it and re-checks alerts.')
+    toasts.info(label, 'The farm books it and checks the stock again.')
     inventory.reloadSoon()
     emit('close')
   } catch (err) {

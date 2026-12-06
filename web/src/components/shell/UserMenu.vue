@@ -37,8 +37,8 @@ const DENSITIES: { id: Density; label: string }[] = [
   { id: 'compact', label: 'Compact' },
 ]
 const MODES: { id: Mode; label: string; help: string }[] = [
-  { id: 'simple', label: 'Simple', help: 'Daily work: technical panels (NATS, dead letters, agents, advanced settings) are hidden' },
-  { id: 'expert', label: 'Expert', help: 'Everything, including the technical panels of System & Agents' },
+  { id: 'simple', label: 'Simple', help: 'Daily work in plain words: the technical panels are hidden' },
+  { id: 'expert', label: 'Expert', help: 'Everything, including the technical panels of System health' },
 ]
 
 const open = ref(false)

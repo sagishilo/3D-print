@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Printer Fleet (design screen 3): every printer with its controls, status filters, batch actions on a selection,
 // printer details (hardware, calibration, history) and the failure / event log.
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import FleetLog from '@/components/fleet/FleetLog.vue'
@@ -12,6 +12,7 @@ import EmptyState from '@/components/ui/EmptyState.vue'
 import { command, errorText, printerCommand } from '@/lib/api'
 import { BATCH_LABEL, type BatchAction, describePlan, planBatch } from '@/lib/fleet'
 import { clock } from '@/lib/format'
+import { CARD_TONE, type CardState, printerCard } from '@/lib/home'
 import type { Printer } from '@/lib/types'
 import { useAuth } from '@/stores/auth'
 import { useConfirm } from '@/stores/confirm'
@@ -32,13 +33,21 @@ const toasts = useToasts()
 const prefs = usePrefs()
 const { t } = useI18n()
 // A filter chip in plain words: the count, then the state (fleet.status.*).
-const chip = (n: number, s: DisplayStatus) => `${n} ${t(`fleet.status.${s}`)}`
+const chip = (n: number, s: string) => `${n} ${t(prefs.expert ? `fleet.status.${s}` : `fleet.card.${s}`)}`
 
 // ---------------------------------------------------------------- filters and selection
 const ORDER: DisplayStatus[] = ['printing', 'heating', 'paused', 'calibrating', 'failed', 'finished', 'idle', 'offline', 'app']
-const filter = ref<DisplayStatus | 'all'>('all')
-const counts = computed(() => ORDER.filter((s) => printers.counts[s]).map((s) => ({ s, n: printers.counts[s], tone: STATUS_TONE[s] })))
-const shown = computed(() => printers.list.filter((p) => filter.value === 'all' || displayStatus(p) === filter.value))
+// Simple mode filters by what the tiles say (a finished printer with an empty bed is "Ready"); Expert by the raw state.
+const CARD_ORDER: CardState[] = ['printing', 'heating', 'paused', 'clear', 'calibrating', 'failed', 'ready', 'offline', 'app']
+const stateOf = (p: Printer): string => (prefs.expert ? displayStatus(p) : printerCard(p).state)
+const filter = ref<string>('all')
+watch(() => prefs.expert, () => (filter.value = 'all'))
+const counts = computed(() => {
+  const order: string[] = prefs.expert ? ORDER : CARD_ORDER
+  const n = (s: string) => printers.list.filter((p) => stateOf(p) === s).length
+  return order.filter((s) => n(s)).map((s) => ({ s, n: n(s), tone: prefs.expert ? STATUS_TONE[s as DisplayStatus] : CARD_TONE[s as CardState] }))
+})
+const shown = computed(() => printers.list.filter((p) => filter.value === 'all' || stateOf(p) === filter.value))
 const selected = ref<string[]>([])
 const selection = computed(() => printers.list.filter((p) => selected.value.includes(p.id)))
 const allShownSelected = computed(() => shown.value.length > 0 && shown.value.every((p) => selected.value.includes(p.id)))

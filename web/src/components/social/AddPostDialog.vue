@@ -29,7 +29,7 @@ async function submit() {
   error.value = ''
   try {
     await social.addPost(text.value.trim(), group.value.trim(), url.value.trim())
-    toasts.info('Post added', 'The social agent scores it in a few seconds.')
+    toasts.info('Post added', 'It is scored in a few seconds.')
     social.reloadSoon(1500)
     emit('close')
   } catch (err) {

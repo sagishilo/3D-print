@@ -33,7 +33,7 @@ test.afterAll(async ({ browser }) => {
 
 test('the scorecard compares the niches and downloads as CSV and Excel', async ({ page }) => {
   await signIn(page, '/scorecard')
-  await expect(page.getByRole('heading', { name: 'Niche scorecard' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Business scorecard' })).toBeVisible()
   const gifts = page.getByTestId('sc-gifts')                         // nameplates sold by the other tests
   await expect(gifts).toBeVisible({ timeout: 20_000 })
   await expect(gifts).toContainText('Per print hour')

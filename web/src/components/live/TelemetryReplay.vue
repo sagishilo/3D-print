@@ -149,7 +149,7 @@ onBeforeUnmount(stop)
     </div>
 
     <p v-if="error" class="panel-note text-danger" role="alert">{{ error }}</p>
-    <p v-else-if="!loading && !samples.length" class="empty">No telemetry from {{ printerId }} in this window (the stream keeps one hour).</p>
+    <p v-else-if="!loading && !samples.length" class="empty">No readings from {{ printerId }} in this window (the last hour is kept).</p>
 
     <template v-if="samples.length">
       <svg class="chart" :viewBox="`0 0 ${W} ${H}`" preserveAspectRatio="none" role="img" :aria-label="`${printerId} temperatures and progress over the last ${minutes} minutes`">

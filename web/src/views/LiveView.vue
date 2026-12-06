@@ -12,13 +12,15 @@ import { clock } from '@/lib/format'
 import { useLive } from '@/stores/live'
 import { type DisplayStatus, STATUS_TONE, usePrinters } from '@/stores/printers'
 import { useAuth } from '@/stores/auth'
-import { t } from '@/i18n'
+import { usePrefs } from '@/stores/prefs'
+import { i18n, t } from '@/i18n'
 
 const route = useRoute()
 const router = useRouter()
 const printers = usePrinters()
 const auth = useAuth()
 const live = useLive()
+const prefs = usePrefs()
 const replayEl = ref<HTMLElement | null>(null)
 
 const selected = computed(() => {
@@ -49,15 +51,16 @@ const gapText = computed(() => {
 <template>
   <div class="page-head">
     <div>
-      <h1>Live floor</h1>
-      <p>
+      <h1>{{ t('nav.live') }}</h1>
+      <p v-if="prefs.expert">
         {{ printers.list.length }} printer{{ printers.list.length === 1 ? '' : 's' }} · telemetry via MQTT / Moonraker · cameras via
         go2rtc → MJPEG · history replays from JetStream
       </p>
+      <p v-else>{{ i18n.global.t('liveFloor.subtitle', { n: printers.list.length }, printers.list.length) }}</p>
     </div>
     <div class="head-actions">
       <ul class="counts" aria-label="Printer states" data-tour="state-counts">
-        <li v-for="c in counts" :key="c.s" class="pill" :class="`tone-${c.tone}`"><span class="dot" aria-hidden="true" />{{ c.s === 'app' ? t('printerMode.count', { n: c.n }) : `${c.n} ${c.s}` }}</li>
+        <li v-for="c in counts" :key="c.s" class="pill" :class="`tone-${c.tone}`"><span class="dot" aria-hidden="true" />{{ c.s === 'app' ? t('printerMode.count', { n: c.n }) : `${c.n} ${t(`fleet.status.${c.s}`)}` }}</li>
       </ul>
     </div>
   </div>

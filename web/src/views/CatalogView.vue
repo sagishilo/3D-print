@@ -89,7 +89,7 @@ const short = computed(() => (est.value ? shortages(est.value) : []))
 async function slice(p: CatalogProduct) {
   try {
     await catalog.slice(p.sku)
-    toasts.info(`Slicing ${p.sku}`, 'The personalization agent answers on the live feed.')
+    toasts.info(`Slicing ${p.sku}`, 'The product updates by itself when it is done.')
   } catch (err) {
     toasts.error('Slice failed', errorText(err))
   }
@@ -121,8 +121,9 @@ async function queue() {
 <template>
   <div class="page-head">
     <div>
-      <h1>High-Demand Instant-Print Catalog</h1>
-      <p>Local 3MF templates · ranked by units sold in the last 7 days · batches packed the way the scheduler packs plates</p>
+      <h1>{{ t('nav.catalog') }}</h1>
+      <p v-if="prefs.expert">Local 3MF templates · ranked by units sold in the last 7 days · batches packed the way the scheduler packs plates</p>
+      <p v-else>{{ t('pages.catalogSub') }}</p>
     </div>
     <div class="head-actions">
       <div v-can="'operator'" ref="moreEl" class="more">

@@ -88,7 +88,7 @@ const kpis = computed(() => {
   ]
 })
 
-async function run(label: string, fn: () => Promise<unknown>, note = 'The inventory agent confirms on the live feed.') {
+async function run(label: string, fn: () => Promise<unknown>, note = 'The list updates by itself once it is booked.') {
   try {
     await fn()
     toasts.info(label, note)

@@ -66,7 +66,7 @@ describe('the Print button', () => {
   it('then follows its job: queued with the reason, sending, printing', async () => {
     const waits = { ...ready, state: 'waits' as const, message: 'Waits for bambu-a1-mini: its bed is not cleared: clear the bed and press Bed cleared' }
     const w = card(product({ print: waits, print_job: { order_id: 'stk-1', status: 'queued', printer_id: null, started_at: null } }))
-    expect(w.get(`[data-testid=print-status-${SKU}]`).text()).toContain('Queued:')
+    expect(w.get(`[data-testid=print-status-${SKU}]`).text()).toContain('Waiting:')
     expect(w.get(`[data-testid=print-status-${SKU}]`).text()).toContain('its bed is not cleared')
     await w.setProps({ product: product({ print_job: { order_id: 'stk-1', status: 'scheduled', printer_id: 'bambu-a1-mini', started_at: null } }) })
     expect(w.get(`[data-testid=print-status-${SKU}]`).text()).toContain('Sending to bambu-a1-mini…')

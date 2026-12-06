@@ -123,7 +123,7 @@ async function run(item: TodayItem, action: TodayAction = item.action) {
   if (!ok) return
   try {
     await today.act(item, action)
-    toasts.info(`${action.label}: sent`, 'Today updates when the agent confirms.')
+    toasts.info(`${action.label}: sent`, 'Home updates once it is done.')
   } catch (err) {
     toasts.error(`${action.label} failed`, errorText(err))
   }

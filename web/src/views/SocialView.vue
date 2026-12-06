@@ -10,6 +10,8 @@ import SocialSettings from '@/components/social/SocialSettings.vue'
 import TrendPanel from '@/components/social/TrendPanel.vue'
 import Icon from '@/components/ui/Icon.vue'
 import KpiCard from '@/components/ui/KpiCard.vue'
+import MoreMenu from '@/components/ui/MoreMenu.vue'
+import { t as tr } from '@/i18n'
 import NicheFilterBar from '@/components/ui/NicheFilterBar.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import { errorText } from '@/lib/api'
@@ -79,11 +81,13 @@ function exportLeads() {
 <template>
   <div class="page-head">
     <div>
-      <h1>Social Listening &amp; Trends</h1>
+      <h1>{{ tr('nav.social') }}</h1>
       <p data-testid="capture-line">{{ captureLine(s) }}</p>
     </div>
     <div class="head-actions">
-      <button type="button" class="btn" :disabled="!social.leads.length" @click="exportLeads"><Icon name="download" :size="14" />Export leads</button>
+      <MoreMenu testid="social-more">
+        <button type="button" class="btn" :disabled="!social.leads.length" @click="exportLeads"><Icon name="download" :size="14" />Export leads</button>
+      </MoreMenu>
       <button v-can="'operator'" type="button" class="btn btn-primary" data-testid="add-post-open" @click="adding = true"><Icon name="plus" :size="14" />Add post</button>
     </div>
   </div>

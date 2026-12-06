@@ -122,7 +122,7 @@ describe('the Print dialog', () => {
     expect(w.get('[data-testid=pd-ready]').text()).toBe('Waits for a printer with PLA red loaded.')
     await w.get('[data-testid=pd-per-3]').setValue(true)
     await settle()
-    expect(w.get('[data-testid=pd-print]').text()).toBe('Queue 4')
+    expect(w.get('[data-testid=pd-print]').text()).toBe('Add 4 to the waiting list')
     await w.get('form').trigger('submit')
     await flushPromises()
     const sent = calls.find((c) => c.method === 'POST')
@@ -208,7 +208,7 @@ describe('several colours (M5)', () => {
     expect(w.get('[data-testid=pd-mix-why]').text()).toBe('Mixed is faster: one print instead of 4, about 40 m sooner, 8 g more filament.')
     expect(w.get('[data-testid=pd-summary]').text()).toContain('one print · about 2 h 30 m · 80 g PLA')
     expect(w.get('[data-testid=pd-ready]').text()).toBe('Each colour goes to a printer with it loaded.')
-    expect(w.get('[data-testid=pd-print]').text()).toBe('Queue 4')
+    expect(w.get('[data-testid=pd-print]').text()).toBe('Add 4 to the waiting list')
     await w.get('form').trigger('submit')
     await flushPromises()
     expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ items: [

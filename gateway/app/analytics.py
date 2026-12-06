@@ -135,7 +135,7 @@ async def scorecard(request: Request, days: int = Query(30, ge=7, le=365), forma
                              "text": f"{b['sku']} earns {b['margin_pct']}% (target {b['target_margin_pct']}%): "
                                      f"raise it to ₪{b['recommended_price'] / 100:.0f}", "to": "/finance?tab=products"})
         if qc_pct is not None and qc_pct >= QC_ALERT_PCT and checked >= 5:
-            tips.append({"kind": "quality", "text": f"{qc_pct}% of checked pieces failed QC: review the checklist and "
+            tips.append({"kind": "quality", "text": f"{qc_pct}% of checked pieces failed the quality check: review the checklist and "
                                                     "the print settings", "to": "/niches"})
         if niche_signal and niche_signal["direction"] == "falling":
             tips.append({"kind": "demand", "text": "Demand is falling: post about it on social, or offer a bundle",

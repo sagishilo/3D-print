@@ -73,7 +73,7 @@ export function simulatorForm(vendor: Vendor): PrinterForm {
 
 export const VENDORS: { id: Vendor; name: string; models: string; text: string }[] = [
   { id: 'bambu', name: 'Bambu Lab', models: 'X1 · P1 · A1 · A1 mini', text: 'מדפסות Bambu Lab, בחיבור מקומי (LAN Only Mode).' },
-  { id: 'moonraker', name: 'Klipper / Voron', models: 'Moonraker', text: 'מדפסות עם Klipper: Voron, RatRig, Sovol ועוד, דרך Moonraker.' },
+  { id: 'moonraker', name: 'Klipper / Voron', models: 'Klipper', text: 'מדפסות עם Klipper: Voron, RatRig, Sovol ועוד.' },
   { id: 'generic', name: 'Generic / Other', models: 'Network printer', text: 'מדפסת אחרת ברשת: בודקים רק שהיא עונה.' },
 ]
 

@@ -79,10 +79,10 @@ const SCREENS: [string, string, RegExp][] = [
   ['/schedule', 'schedule', /לוח הדפסות/],
   ['/fleet', 'fleet', /מדפסות/],
   ['/store', 'store', /הזמנות מהחנות/],
-  ['/finance?tab=documents', 'finance', /כספים/],
-  ['/catalog', 'catalog', /קטלוג/],
+  ['/finance?tab=documents', 'finance', /כסף/],
+  ['/catalog', 'catalog', /מוצרים/],
   ['/filament', 'inventory', /פילמנט/],
-  ['/system', 'system', /מערכת וסוכנים/],
+  ['/system', 'system', /תקינות המערכת/],
   ['/integrations', 'integrations', /חיבורים/],
 ]
 

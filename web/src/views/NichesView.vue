@@ -7,6 +7,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import Icon from '@/components/ui/Icon.vue'
 import { errorText } from '@/lib/api'
+import { t as tr } from '@/i18n'
 import { commaList, lines, type Niche, NICHE_COLORS, nicheColor, slugError, slugFromName, UNASSIGNED } from '@/lib/niches'
 import { useConfirm } from '@/stores/confirm'
 import { useNiche } from '@/stores/niche'
@@ -99,7 +100,7 @@ async function run(fn: () => Promise<unknown>, what: string) {
 <template>
   <div class="page-head">
     <div>
-      <h1>Niches</h1>
+      <h1>{{ tr('nav.niches') }}</h1>
       <p>The product groups you sell in · each with its colour, the defaults new products start with, a target margin and a QC checklist</p>
     </div>
     <button type="button" class="btn btn-primary" data-testid="add-niche" @click="edit(null)"><Icon name="plus" :size="14" />Add niche</button>

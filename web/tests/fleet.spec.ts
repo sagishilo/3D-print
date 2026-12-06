@@ -74,7 +74,7 @@ describe('fleet helpers', () => {
     expect(wifiQuality(-52).label).toBe('good')
     expect(wifiQuality(-68).tone).toBe('warn')
     expect(wifiQuality(-80).label).toBe('weak')
-    expect(sourceLabel('/agents/telemetry')).toBe('Telemetry')
+    expect(sourceLabel('/agents/telemetry')).toBe('Printer connections')
     expect(sourceLabel('/gateway')).toBe('Dashboard')
   })
 

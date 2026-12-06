@@ -139,7 +139,7 @@ export function captureLine(s: Pick<SocialStats, 'groups_30d' | 'last_capture'> 
 
 export function modelLine(s: SocialStats | null): string {
   if (!s) return ''
-  if (!s.agent.online) return 'Social agent offline'
+  if (!s.agent.online) return 'Social listening is not running'
   if (s.agent.llm === 'none') return 'No ANTHROPIC_API_KEY: captures wait (set it in .env, restart social, then Rescore)'
   if (s.agent.llm === 'fake') return 'Test mode: keyword triage, no Claude calls'
   return `Triage ${s.models.classify} · drafts ${s.models.draft}`

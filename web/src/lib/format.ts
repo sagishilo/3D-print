@@ -16,14 +16,24 @@ export function ago(fromMs: number, nowMs = Date.now()): string {
   return `${Math.round(s / 86400)} d`
 }
 
+/** Hours, minutes and seconds in the page's language: "2 h 05 m" / "2 שע׳ 05 דק׳". */
+export function units(): { h: string; m: string; s: string } {
+  return uiLocale() === 'he-IL' ? { h: 'שע׳', m: 'דק׳', s: 'שנ׳' } : { h: 'h', m: 'm', s: 's' }
+}
+
+/** A length of time from minutes: "2 h 05 m", "50 m". */
+export function hoursMinutes(total: number): string {
+  const u = units()
+  const h = Math.floor(total / 60)
+  const m = total % 60
+  return h ? `${h} ${u.h} ${String(m).padStart(2, '0')} ${u.m}` : `${m} ${u.m}`
+}
+
 export function duration(seconds: number | null | undefined): string {
   if (seconds == null || !Number.isFinite(seconds)) return '—'
   const s = Math.max(0, Math.round(seconds))
-  const h = Math.floor(s / 3600)
-  const m = Math.floor((s % 3600) / 60)
-  if (h) return `${h} h ${String(m).padStart(2, '0')} m`
-  if (m) return `${m} m`
-  return `${s} s`
+  if (s >= 60) return hoursMinutes(Math.floor(s / 60))
+  return `${s} ${units().s}`
 }
 
 export function clock(iso: string | null | undefined): string {

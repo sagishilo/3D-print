@@ -264,7 +264,7 @@ def test_each_product_says_whether_it_prints_now_and_where_its_job_is(client):
     assert cube["print"]["state"] == "ready" and cube["print"]["message"] == "Prints now on bambu-a1-mini"
     assert cube["print_job"] == {"order_id": "stk-1", "status": "printing", "printer_id": "bambu-a1-mini",
                                  "started_at": None}
-    assert holder["print"]["state"] == "blocked" and "not sliced" in holder["print"]["message"]
+    assert holder["print"]["state"] == "blocked" and "not ready to print" in holder["print"]["message"]
     assert holder["print_job"] is None
 
 
@@ -276,7 +276,7 @@ def test_print_refuses_a_file_no_printer_can_print_and_queues_one_that_waits(cli
                                                                   "sliced": False, "printer_model": None}]
     body = {"items": [{"product": "catalog", "sku": "HOLDER-1", "quantity": 1}]}
     r = client.post("/api/v1/commands/catalog.batch", headers={**csrf(client), "Idempotency-Key": KEY}, json=body)
-    assert r.status_code == 409 and "HOLDER-1: No printer can print this file: not sliced" in r.json()["detail"]
+    assert r.status_code == 409 and "HOLDER-1: No printer can print this file: not ready to print" in r.json()["detail"]
     assert not client.app.state.bus.js.published                        # nothing queued to wait forever
     # sliced for the mini: it only waits for the bed to be cleared, so it is queued
     db.rows["SELECT sku, name, material"] = [dict(CUBE)]

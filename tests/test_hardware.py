@@ -113,8 +113,8 @@ def test_a_multi_colour_file_goes_only_to_the_printer_with_the_ams():
     assert unfit(A1, j) is None
     assert unfit(MINI, j) == "sliced for Bambu Lab A1, not for this printer"
     any_model = job("mc2", filament_count=3, whole_plate=True)
-    assert unfit(MINI, any_model) == "3 colours: needs a printer with an AMS"
-    assert no_printer([MINI], any_model) == "3 colours: needs a printer with an AMS"
+    assert unfit(MINI, any_model) == "3 colours: needs a printer with a filament box (AMS)"
+    assert no_printer([MINI], any_model) == "3 colours: needs a printer with a filament box (AMS)"
     assert no_printer([A1, MINI], any_model) is None
 
 

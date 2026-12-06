@@ -46,26 +46,26 @@ def _ord_id(order_id: str) -> str:
 
 
 def _status(state: str, ctx: dict) -> str:
-    """One line for the card: what this order waits for."""
+    """One line for the card, in plain words: what this order waits for (no board words: Simple mode does not drag)."""
     items, units = ctx.get("items", {}), ctx.get("units", {})
     ready = sum(1 for i in items.values() if i.get("model_status") == "ready")
     printed = sum(1 for u in units.values() if u.get("status") == "printed")
     match state:
         case "LEAD":
-            return "lead · confirm to start"
+            return "a request · confirm it to start"
         case "RECEIVED":
-            return "received · drag to Personalization"
+            return "confirmed · waiting to be made"
         case "PERSONALIZING":
             failed = [k for k, i in items.items() if i.get("model_status") == "failed"]
             if failed:
-                return f"model failed: item {', '.join(failed)}"
-            return f"models ready {ready}/{len(items)}" + (" · drag to scheduling" if ready == len(items) else " · generating")
+                return f"a file could not be made: item {', '.join(failed)}"
+            return f"files ready {ready}/{len(items)}" + (" · ready for the printers" if ready == len(items) else " · being made")
         case "SCHEDULING":
-            return f"{sum(1 for u in units.values() if u.get('status') == 'queued')} unit(s) waiting for a plate"
+            return f"{sum(1 for u in units.values() if u.get('status') == 'queued')} piece(s) waiting for a printer"
         case "PRINTING":
-            return f"printed {printed}/{len(units)} units"
+            return f"printed {printed}/{len(units)} pieces"
         case "QC":
-            return "passed · ready to ship" if ctx.get("qc", {}).get("status") == "passed" else "awaiting quality check"
+            return "passed · ready to ship" if ctx.get("qc", {}).get("status") == "passed" else "waiting for a quality check"
         case "NEEDS_ATTENTION":
             return ctx.get("attention", {}).get("reason", "needs attention")
         case "SHIPPED":

@@ -9,10 +9,12 @@ import { ago } from '@/lib/format'
 import { type CameraState, MjpegReader } from '@/lib/mjpeg'
 import type { Tone } from '@/lib/types'
 import { useLive } from '@/stores/live'
+import { usePrefs } from '@/stores/prefs'
 
 const props = defineProps<{ printerId: string; available: boolean; protocol: string; simulated?: boolean; height?: number }>()
 
 const live = useLive()
+const prefs = usePrefs()
 const root = ref<HTMLElement | null>(null)
 const frameUrl = ref('')
 const state = ref<CameraState>('stopped')
@@ -104,7 +106,7 @@ const snapshotHref = computed(() => `/api/v1/cameras/${encodeURIComponent(props.
     </span>
     <span class="tr">
       <span v-if="simulated" class="chip warn">SIM</span>
-      <span class="chip">{{ protocol }}</span>
+      <span v-if="prefs.expert" class="chip">{{ protocol }}</span>
     </span>
     <a v-if="available" class="snap" :href="snapshotHref" target="_blank" rel="noopener" :aria-label="`Open a snapshot of ${printerId}`">
       <Icon name="camera" :size="14" />

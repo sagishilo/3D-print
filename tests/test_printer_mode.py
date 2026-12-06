@@ -11,7 +11,7 @@ import pytest
 
 from printfarm.agents.fleet.policy import QPrinter
 from printfarm.agents.fleet.readiness import PrinterNow, check, product_job
-from printfarm.agents.telemetry.link import CERT_CHANGED, CODE_REFUSED, NO_ANSWER, link_hint
+from printfarm.agents.telemetry.link import CERT_CHANGED, CODE_REFUSED, NO_ANSWER, NOT_CONNECTING, link_hint
 
 
 @pytest.mark.parametrize(("stage", "error", "hint"), [
@@ -30,7 +30,7 @@ def test_the_hints_name_the_fix():
     assert "Bambu App (Cloud) mode" in NO_ANSWER and "LAN Only Mode ON" in NO_ANSWER
     assert "Address & access code" in CODE_REFUSED and "new one" in CODE_REFUSED
     other = link_hint("reading reports", "ValueError('bad JSON')")
-    assert other.startswith("cannot connect while reading reports")
+    assert other == NOT_CONNECTING and "8883" not in NO_ANSWER
 
 
 def test_print_says_a_printer_is_in_bambu_app_mode():
@@ -40,7 +40,7 @@ def test_print_says_a_printer_is_in_bambu_app_mode():
                        "est_minutes": 30, "est_grams": 8, "sliced": True, "printer_model": "N1"})
     r = check(job, [PrinterNow(mini, "cloud")])
     assert r.state == "waits" and r.message == ("Waits for bambu-a1-mini: it is in Bambu App mode: switch it back to "
-                                                "Farm (LAN) in Printer Fleet")
+                                                "Farm (LAN) in Settings > Printers")
 
 
 def test_the_schedule_takes_no_printer_in_bambu_app_mode():

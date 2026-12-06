@@ -103,9 +103,9 @@ def test_late_jobs_say_late():
 def test_long_jobs_wait_for_the_evening_during_the_day_and_lead_at_night():
     jobs = [job("long", minutes=600, created_at=at(1)), job("short", minutes=30, created_at=at(8))]
     day = order_for(P1, jobs, at(10), W, TZ)
-    assert ids(day) == ["short", "long"] and day[1].reason == "long job: waits for the evening"
+    assert ids(day) == ["short", "long"] and day[1].reason == "long print: waits for the evening"
     night = order_for(P1, jobs, at(19), W, TZ)
-    assert ids(night) == ["long", "short"] and night[0].reason == "long job: printing overnight"
+    assert ids(night) == ["long", "short"] and night[0].reason == "long print: printing overnight"
 
 
 def test_an_urgent_long_job_is_not_held_back():
@@ -254,7 +254,7 @@ def test_new_notification_rules():
                      date(2026, 11, 20)) is None
     n = for_event("fleet.maintenance.due", {"printer_id": "p1", "task_id": "t", "label": "L", "overdue": True,
                                             "blocks": True}, date(2026, 11, 20))
-    assert n.topic == "maintenance" and "no new plates" in n.body
+    assert n.topic == "maintenance" and "no new prints" in n.body
     assert for_event("fleet.plate_stack.empty", {"printer_id": "p1"}, date(2026, 11, 20)).topic == "plate_stack"
 
 

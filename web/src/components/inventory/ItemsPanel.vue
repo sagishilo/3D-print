@@ -56,7 +56,7 @@ async function save() {
       reorder_qty: qty(form.reorder), supplier: form.supplier.trim(), lead_days: Math.round(qty(form.lead)),
       cost_agorot: form.cost === '' ? 0 : toAgorot(form.cost),
     })
-    toasts.info(`${form.name.trim()} saved`, 'The inventory agent confirms on the live feed.')
+    toasts.info(`${form.name.trim()} saved`, 'The list updates by itself once it is booked.')
     open.value = false
     stock.reloadSoon()
   } catch (err) {
@@ -71,7 +71,7 @@ async function saveCount() {
   if (!i || !(qty(counted.value) >= 0)) return
   try {
     await stock.countItem(i.item_id, qty(counted.value))
-    toasts.info(`${i.name} counted`, 'The inventory agent confirms on the live feed.')
+    toasts.info(`${i.name} counted`, 'The list updates by itself once it is booked.')
     counting.value = null
     stock.reloadSoon()
   } catch (err) {

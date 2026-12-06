@@ -70,7 +70,7 @@ test('a job no printer can take waits in the queue with its reason; hold, move a
   await page.reload()
   await expect(page.getByTestId(`queue-row-${jobId}`)).toBeVisible()
   await expect(page.getByTestId(`reason-${jobId}`)).toHaveText('no printer has PLA green loaded')
-  await expect(page.getByTestId('unplaced-PLA-green')).toContainText('PLA green: 1 job(s)')
+  await expect(page.getByTestId('unplaced-PLA-green')).toContainText('PLA green: 1 piece(s)')
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/w2-c-schedule.png`, fullPage: true })
 
   await page.getByTestId(`hold-${jobId}`).click()

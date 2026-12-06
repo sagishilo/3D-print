@@ -71,7 +71,7 @@ test('sign-in sends you back to the screen you asked for', async ({ page }) => {
 
 test('live floor: cameras, state, telemetry replay and event replay', async ({ page }) => {
   await signIn(page)
-  await expect(page.getByRole('heading', { name: 'Live floor' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Live view' })).toBeVisible()
   await expect(page.getByTestId('live-indicator')).toContainText('Live ·')
   for (const id of ['bambu-01', 'bambu-02', 'voron-01']) {
     const tile = page.getByTestId(`printer-${id}`)
@@ -280,7 +280,7 @@ test.describe('order pipeline', () => {
 
     // dropping into Personalization dispatches one nameplate job per line
     await card('RECEIVED').dragTo(page.getByTestId('column-PERSONALIZING'), DROP_AT_HEADER)
-    await expect(card('PERSONALIZING')).toContainText('drag to scheduling', { timeout: 90_000 })
+    await expect(card('PERSONALIZING')).toContainText('ready for the printers', { timeout: 90_000 })
     await expect(page.getByTestId('nameplates')).toContainText('“Dan”')
     await shot(page, '21-orders-board')
 
@@ -355,7 +355,7 @@ test.describe('finance', () => {
   test('payment and expense are booked with VAT, settings confirmed, ledger exported', async ({ page }) => {
     const receipt = `RC-${Date.now()}`
     await signIn(page, '/finance')
-    await expect(page.getByRole('heading', { name: 'Finance & Accounting' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Money', exact: true })).toBeVisible()
 
     // income without an order (a market stall): 708.00 gross = 600.00 net + 108.00 VAT at 18 %
     await page.getByTestId('record-payment').click()
@@ -405,7 +405,7 @@ test.describe('instant catalog', () => {
     test.setTimeout(180_000)
     const sku = `E2E-${Date.now().toString(36).toUpperCase()}`
     await signIn(page, '/catalog')
-    await expect(page.getByRole('heading', { name: 'High-Demand Instant-Print Catalog' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Products', exact: true })).toBeVisible()
 
     // the gateway reads the file and says what it holds; the personalization agent keeps it
     await page.getByTestId('add-model').click()
@@ -453,7 +453,7 @@ test.describe('social listening', () => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write'])
     const n = Date.now()
     await signIn(page, '/social')
-    await expect(page.getByRole('heading', { name: 'Social Listening & Trends' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Social & trends' })).toBeVisible()
     await expect(page.getByTestId('capture-line')).not.toContainText(/monitor|scan/i)
 
     await page.getByTestId('add-post-open').click()

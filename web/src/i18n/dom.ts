@@ -16,6 +16,7 @@ import f from './he/ui-f.json'
 import g from './he/ui-g.json'
 import h from './he/ui-h.json'
 import i from './he/ui-i.json'
+import j from './he/ui-j.json'
 import { en } from './en'
 import { he } from './he'
 
@@ -30,7 +31,7 @@ function pairs(enPart: object, hePart: object, out: Record<string, string> = {})
   return out
 }
 
-export const HE_UI: Record<string, string> = { ...pairs(en, he), ...a, ...b, ...c, ...d, ...e, ...f, ...g, ...h, ...i }
+export const HE_UI: Record<string, string> = { ...pairs(en, he), ...a, ...b, ...c, ...d, ...e, ...f, ...g, ...h, ...i, ...j }
 
 const ATTRS = ['placeholder', 'title', 'aria-label', 'alt'] as const
 const HEBREW = /[֐-׿]/

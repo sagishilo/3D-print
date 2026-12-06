@@ -95,12 +95,12 @@ class QPrinter:
 def unfit(p: QPrinter, j: QJob) -> str | None:
     """Why printer ``p`` can never print job ``j`` as it is set up now, or None when it can."""
     if p.real and not j.whole_plate:
-        return "not sliced: a real printer prints only a plate sliced for it (Bambu Studio: Export plate sliced file)"
+        return "not ready to print: a real printer prints only a file prepared for it (Bambu Studio: Export plate sliced file)"
     if sliced_for(p.model, j.printer_model) is False:
         m = model_of_slicer_id(j.printer_model)
         return f"sliced for {m.label if m else j.printer_model}, not for this printer"
     if j.filament_count > 1 and j.filament_count > p.ams_slots:
-        return f"{j.filament_count} colours: needs a printer with an AMS"
+        return f"{j.filament_count} colours: needs a printer with a filament box (AMS)"
     if j.max_z_mm and p.max_z and j.max_z_mm > p.max_z:
         return f"{j.max_z_mm:.0f} mm tall: this printer prints up to {p.max_z:.0f} mm"
     if (j.material, j.color) not in p.filaments():
@@ -195,9 +195,9 @@ def order_for(printer: QPrinter, jobs: Iterable[QJob], now: datetime, w: Window,
         elif urgent:
             tier, reason = 1, "late" if slack < 0 else f"due in {max(0.0, slack + j.est_minutes / 60):.0f} h"
         elif long_ and late:
-            tier, reason = 2, "long job: printing overnight"
+            tier, reason = 2, "long print: printing overnight"
         elif long_:
-            tier, reason = 4, "long job: waits for the evening"
+            tier, reason = 4, "long print: waits for the evening"
         else:
             tier, reason = 3, "priority" if j.priority else "first come, first served"
         if j.pinned_printer and j.rank is None and not urgent:
